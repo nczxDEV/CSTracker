@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { GsiService } from './gsi.service';
+import { DmSessions } from './dm-sessions.service';
 import { SettingsService } from '../settings/settings.service';
 import { PlayersService } from '../players/players.service';
 import { ConfigService } from '@nestjs/config';
@@ -20,10 +21,22 @@ export class GsiController {
 
   constructor(
     private readonly gsiService: GsiService,
+    private readonly sessions: DmSessions,
     private readonly settingsService: SettingsService,
     private readonly playersService: PlayersService,
     private readonly config: ConfigService,
   ) {}
+
+  @Get('dm-sessions')
+  @Header('Cache-Control', 'no-store')
+  dmHistory() {
+    return this.sessions.history();
+  }
+
+  @Post('dm-join')
+  dmJoin(@Body() body: { ip?: string }) {
+    return this.sessions.join(body?.ip);
+  }
 
   /**
    * POST /gsi - called by the CS2 client (see gamestate_integration_*.cfg),

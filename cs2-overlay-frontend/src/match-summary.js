@@ -13,6 +13,11 @@
  function linkedDemo(){try{return JSON.parse(localStorage.getItem('cstracker-player-hq-v1'))?.links?.['faceit:'+matchId]?.demoId;}catch{return null;}}
  function paint(){
   root.innerHTML=`<div class="mv-toolbar"><span role="status">${esc(status)}${demoStatus?' · '+esc(demoStatus):''}</span><button id="ms-refresh" ${busy?'disabled':''}>Refresh</button>${linkedDemo()?'<button id="ms-replay">Open linked demo</button>':''}</div>`+(snapshot?window.MatchView.render(window.MatchRatings?window.MatchRatings.enrich(snapshot.data,demoStats):snapshot.data,group):'<div class="mv-empty">'+esc(status||'Loading match statistics…')+'</div>');
+  const map = snapshot?.data?.map?.toLowerCase?.().replace(/^de_/,'');
+  if (map && /^[a-z0-9_]+$/.test(map)) {
+    root.querySelector('.mv-match-heading')?.style.setProperty('--match-radar','url("assets/demo-radars/radars/de_'+map+'.png")');
+  }
+  root.querySelector('.mv-empty')?.classList.toggle('mv-skeleton',busy);
   window.MatchReview?.mount(root,matchId,linkedDemo());
   root.querySelector('#ms-refresh').onclick=()=>load(true);
   root.querySelectorAll('[data-group]').forEach(b=>b.onclick=()=>{group=b.dataset.group;paint();});

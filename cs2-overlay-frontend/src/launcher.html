@@ -6,7 +6,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Nunito:wght@700;800&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="styles.css" />
@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="recent-form.css" />
   <link rel="stylesheet" href="faceit-match-history.css" />
   <link rel="stylesheet" href="account.css" />
+  <link rel="stylesheet" href="identity.css" />
   <link rel="stylesheet" href="welcome.css" />
   <link rel="stylesheet" href="time-performance.css" />
   <link rel="stylesheet" href="dodge-or-play.css" />
@@ -26,14 +27,27 @@
   <link rel="stylesheet" href="demo-analyzer.css" />
   <link rel="stylesheet" href="player-hq.css" />
   <link rel="stylesheet" href="launcher-navigation.css" />
-</head>
+  <link rel="stylesheet" href="launcher-extras.css" />
+  <link rel="stylesheet" href="appearance.css" />
+<link rel="stylesheet" href="controls.css"></head>
 <body class="launcher-body">
-  <div id="welcome-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="welcome-heading">
-    <button id="welcome-skip" type="button">Skip welcome &rarr;</button>
+  <div id="welcome-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="welcome-heading" tabindex="-1">
+    <div class="welcome-ambient" aria-hidden="true"></div>
+    <div class="welcome-orb-secondary" aria-hidden="true"></div>
     <div class="welcome-content">
-      <div class="welcome-portrait"><div id="welcome-halo" class="welcome-halo" aria-hidden="true"></div><div id="welcome-avatar" class="welcome-avatar">?</div></div>
+      <div class="welcome-portrait">
+        <div id="welcome-halo" class="welcome-halo" aria-hidden="true"></div>
+        <svg class="welcome-hairline" viewBox="0 0 120 120" aria-hidden="true">
+          <defs><linearGradient id="welcome-ring-gradient"><stop stop-color="#ff3b5c"/><stop offset=".33" stop-color="#ffb13b"/><stop offset=".66" stop-color="#4ae387"/><stop offset="1" stop-color="#7b6bff"/></linearGradient></defs>
+          <circle cx="60" cy="60" r="56" stroke="url(#welcome-ring-gradient)" transform="rotate(-90 60 60)"/>
+        </svg>
+        <div id="welcome-avatar" class="welcome-avatar">?</div>
+      </div>
       <p class="welcome-eyebrow">WELCOME BACK</p>
-      <h1 id="welcome-heading">Welcome, <span id="welcome-name"></span></h1>
+      <div id="welcome-role" class="identity-role" hidden></div>
+      <h1 id="welcome-heading"><span id="welcome-name"></span></h1>
+      <div class="welcome-rank"><img id="welcome-level" src="assets/faceit-levels/unranked.png" alt=""><span id="welcome-level-label">FACEIT level unavailable</span></div>
+      <div class="welcome-progress" aria-hidden="true"><b></b></div>
       <p id="welcome-source"></p>
     </div>
   </div>
@@ -43,13 +57,8 @@
     <div class="startup-loading-text">Starting CS Tracker...</div>
   </div>
 
-  <!-- First-launch onboarding wizard - visible by default (see onboarding.css)
-       so it sits on top of the startup-loading overlay above until
-       onboarding.js's checkAndShow() decides whether it's actually needed
-       (both FACEIT + Steam API keys already configured -> hidden
-       immediately; otherwise stays up and blocks the rest of the app
-       until the user finishes it). See onboarding.js. -->
-  <div id="onboarding-overlay" class="onb-overlay intro-active">
+  <!-- Optional first-launch setup, revealed only after the account check. -->
+  <div id="onboarding-overlay" class="onb-overlay intro-active" hidden>
     <div class="onb-wizard">
       <div class="onb-top">
         <div class="onb-brand">CS <span>TRACKER</span> SETUP &middot; First Launch</div>
@@ -162,7 +171,9 @@
     </div>
   </div>
 
-  <canvas id="matrix-canvas"></canvas>
+  <canvas id="matrix-canvas" class="app-scene" aria-hidden="true"></canvas>
+  <div class="app-backdrop" aria-hidden="true"></div>
+  <button type="button" class="secondary-btn" id="close-scene" hidden>Back to Appearance · Esc</button>
   <div id="launcher">
     <header class="launcher-header">
       <img src="assets/logo.png" alt="CS Tracker" class="launcher-logo" />
@@ -181,42 +192,42 @@
     </header>
 
     <nav class="launcher-nav command-nav" id="launcher-nav" aria-label="Main navigation">
+      <button id="quick-open" class="launcher-tool" type="button" aria-label="Quick search" aria-haspopup="dialog" aria-keyshortcuts="Control+k" title="Quick search (Ctrl+K)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+        <span>Search</span><kbd>Ctrl K</kbd>
+      </button>
       <details class="command-menu" id="launcher-menu">
-        <summary id="launcher-menu-toggle" aria-controls="launcher-menu-pages"><span aria-hidden="true">☰</span> Menu</summary>
+        <summary id="launcher-menu-toggle" aria-controls="launcher-menu-pages"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></summary>
         <div class="command-menu-pages" id="launcher-menu-pages" aria-label="All pages">
-      <span class="command-menu-label">WORKSPACE</span>
-      <button class="nav-tab" data-tab-target="tab-player-hq"><span class="nav-icon">◈</span><span class="nav-label">Player HQ</span></button>
-      <button class="nav-tab active" data-tab-target="tab-overview">
-        <span class="nav-icon">&#9678;</span><span class="nav-label">Overview</span>
-      </button>
-      <button class="nav-tab" data-tab-target="tab-appearance">
-        <span class="nav-icon">&#9635;</span><span class="nav-label">Appearance</span>
-      </button>
-      <button class="nav-tab" data-tab-target="tab-setup">
-        <span class="nav-icon">&#9881;</span><span class="nav-label">Setup &amp; GSI</span>
-      </button>
-      <button class="nav-tab" data-tab-target="tab-saved">
-        <span class="nav-icon">&#9733;</span><span class="nav-label">Saved Players</span>
-      </button>
-      <button class="nav-tab" data-tab-target="tab-player-summary">
-        <span class="nav-icon">&#9670;</span><span class="nav-label">Player Summary</span>
-      </button>
-      <button class="nav-tab" data-tab-target="tab-demo-analyzer">
-        <span class="nav-icon">&#9654;</span><span class="nav-label">Demo Analyzer</span>
-      </button>
-      <button id="open-deathmatch" class="dm-nav-button" type="button"><span class="nav-icon">▷</span><span class="nav-label">Deathmatch Finder</span></button>
-      <button class="nav-tab" data-tab-target="tab-time-performance">
-        <span class="nav-icon">&#9202;</span><span class="nav-label">Time Performance</span>
-      </button>
-      <button class="nav-tab" data-tab-target="tab-dodge-or-play">
-        <img class="nav-icon nav-icon-img" src="assets/icons/dodge-or-play.png" alt="" />
-        <span class="nav-label">Dodge or Play</span>
-      </button>
-      <button class="nav-tab" data-tab-target="tab-account"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">Account</span></button>
+          <div class="command-menu-group" role="group" aria-labelledby="menu-group-workspace">
+            <div class="command-menu-label" id="menu-group-workspace">Workspace</div>
+            <button type="button" class="nav-tab" data-tab-target="tab-player-hq"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span class="nav-label">Player HQ</span></button>
+            <button type="button" class="nav-tab active" data-tab-target="tab-overview" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span class="nav-label">Overview</span></button>
+            <button type="button" class="nav-tab" data-tab-target="tab-saved"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-3.5L7 20z"/></svg><span class="nav-label">Saved Players</span></button>
+          </div>
+          <div class="command-menu-group" role="group" aria-labelledby="menu-group-analysis">
+            <div class="command-menu-label" id="menu-group-analysis">Analysis</div>
+            <button type="button" class="nav-tab" data-tab-target="tab-player-summary"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3.2-6 7-6s7 2 7 6"/></svg><span class="nav-label">Player Summary</span></button>
+            <button type="button" class="nav-tab" data-tab-target="tab-demo-analyzer"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span class="nav-label">Demo Analyzer</span></button>
+            <button type="button" class="dm-nav-button" id="open-deathmatch"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span class="nav-label">Deathmatch Finder</span></button>
+            <button type="button" class="nav-tab" data-tab-target="tab-time-performance"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-label">Time Performance</span></button>
+            <button type="button" class="nav-tab" data-tab-target="tab-dodge-or-play"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l7 2.5v5.5c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg><span class="nav-label">Dodge or Play</span></button>
+          </div>
+          <div class="command-menu-group" role="group" aria-labelledby="menu-group-settings">
+            <div class="command-menu-label" id="menu-group-settings">Settings</div>
+            <button type="button" class="nav-tab" data-tab-target="tab-appearance"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16"/></svg><span class="nav-label">Appearance</span></button>
+            <button type="button" class="nav-tab" data-tab-target="tab-setup"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="nav-label">Setup &amp; GSI</span></button>
+            <button type="button" class="nav-tab" data-tab-target="tab-account"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M6.5 15.5c.5-1.5 1.5-2 2.5-2s2 .5 2.5 2M14 10h4M14 14h3"/></svg><span class="nav-label">Account</span></button>
+          </div>
         </div>
       </details>
       <span id="launcher-current-page" class="command-page-announcement" aria-live="polite">Overview</span>
+      <button id="compact-window" class="launcher-tool" type="button" aria-pressed="false" aria-label="Compact window" title="Compact window">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><rect x="11" y="10" width="7" height="7" rx="1" fill="currentColor" stroke="none"/></svg>
+        <span>Compact</span>
+      </button>
     </nav>
+    <p id="compact-error" hidden role="status"></p>
 
     <aside id="update-banner" class="update-banner" role="status" hidden>
       <strong id="update-banner-label">Update available</strong>
@@ -506,37 +517,58 @@
     </div>
     <div class="launcher-tab-panel" id="tab-appearance" data-tab="tab-appearance">
     <section class="launcher-section">
-      <h2>Welcome animation</h2>
+      <h2>Welcome screen</h2>
       <label class="welcome-setting"><input type="checkbox" id="welcome-animation-toggle" checked /> Show my profile welcome when CS Tracker starts</label>
-      <p class="hint">A two-second greeting with your saved name, profile photo and a soft RGB glow. Plays once per full launch, not when returning from the tray. Respects reduced-motion settings.</p>
+      <p class="hint">A two-second greeting with your profile photo and FACEIT level. Plays once per full launch and respects reduced-motion settings.</p>
+      <label class="welcome-setting" for="welcome-design">Welcome screen design
+        <select id="welcome-design">
+          <option value="aurora">Aurora</option>
+          <option value="glass">Glass</option>
+          <option value="hairline">Hairline</option>
+        </select>
+      </label>
       <button type="button" id="welcome-preview-btn" class="secondary-btn">Preview welcome</button>
       <p id="welcome-setting-status" class="hint" role="status"></p>
     </section>
 
     <section class="launcher-section" id="ui-theme-section">
-      <h2>UI Theme <span class="badge-optional">New</span></h2>
-      <p class="hint">
-        Choose the Control Panel's overall look - independent of the
-        "App Background" setting below (which only controls the
-        background fill/effect behind the cards, not the cards
-        themselves). Applies live, no restart needed.
-      </p>
+      <h2>Interface</h2>
+      <p class="hint">Changes apply live across all CS Tracker windows.</p>
       <div class="mp-toggle-row" id="ui-theme-toggle" style="margin-top:0;">
         <button type="button" class="mp-toggle" data-ui-theme="hud">Tactical HUD</button>
         <button type="button" class="mp-toggle" data-ui-theme="glass">Tactical Glass</button>
       </div>
+      <h3 id="font-heading">Font style</h3>
+      <div id="font-styles" role="group" aria-labelledby="font-heading">
+        <button type="button" data-style="theme"><b>Aa</b>Theme</button>
+        <button type="button" data-style="default"><b>Aa</b>Default</button>
+        <button type="button" data-style="modern"><b>Aa</b>Modern</button>
+        <button type="button" data-style="minimal"><b>Aa</b>Minimal</button>
+        <button type="button" data-style="tactical"><b>Aa</b>Tactical</button>
+      </div>
+      <p class="hint">Theme matches the background. Default keeps the original fonts.</p>
+      <div class="control-row">
+        <label for="text-size">Text size</label>
+        <select id="text-size"><option value="default">Default</option><option value="large">Larger</option></select>
+      </div>
     </section>
 
-    <section class="launcher-section">
+    <section class="launcher-section" id="background-section">
       <h2>App Background</h2>
       <div class="control-row">
-        <label>Mode</label>
+        <label for="bg-mode">Mode</label>
         <select id="bg-mode">
           <option value="default">Default (dark panel)</option>
           <option value="solid">Solid color</option>
           <option value="gradient">Gradient</option>
           <option value="matrix">Matrix rain (digital rain)</option>
-          <option value="galaxy-live">Galaxy (animated - Milky Way)</option>
+          <option value="galaxy-live">Galaxy</option>
+          <option value="sakura">Cherry Blossom</option>
+          <option value="garden">Japanese Garden</option>
+          <option value="aurora">Northern Lights</option>
+          <option value="mountains">Misty Mountains</option>
+          <option value="lanterns">Sky Lanterns</option>
+          <option value="rain">Rainy City</option>
           <option value="cyberpunk">Cyberpunk (animated neon skyline)</option>
           <option value="teamspirit">Team Spirit (animated mono radar)</option>
           <option value="custom">Custom image...</option>
@@ -569,15 +601,26 @@
         <span id="matrix-density-value" class="range-value">1.0x</span>
       </div>
 
+      <div class="control-row" id="scene-motion-row" style="display:none;">
+        <label for="scene-motion">Motion</label>
+        <select id="scene-motion">
+          <option value="system">System default</option>
+          <option value="animated">Animated</option>
+          <option value="still">Still</option>
+        </select>
+      </div>
+      <div class="control-row" id="scene-speed-row" style="display:none;">
+        <label for="scene-speed">Drift speed</label>
+        <input id="scene-speed" type="range" min="0" max="3" step="0.1" value="1" />
+        <span id="scene-speed-value" class="range-value">1.0x</span>
+      </div>
       <div class="control-row" id="galaxy-speed-row" style="display:none;">
-        <label>Drift speed</label>
-        <input id="galaxy-speed" type="range" min="0.2" max="3" step="0.1" value="1" />
+        <label for="galaxy-speed">Drift speed</label>
+        <input id="galaxy-speed" type="range" min="0" max="3" step="0.1" value="1" />
         <span id="galaxy-speed-value" class="range-value">1.0x</span>
       </div>
       <p class="hint" id="galaxy-live-hint" style="display:none;">
-        An animated Milky Way effect - parallax twinkling stars, drifting
-        nebula glow, and occasional shooting stars, as if the Control
-        Panel window were floating out in space.
+        A diagonal band of starlight with a shooting star every seven seconds at normal speed.
       </p>
 
       <div class="control-row" id="cyberpunk-speed-row" style="display:none;">
@@ -612,27 +655,19 @@
         <button id="custom-image-clear-btn" class="secondary-btn" type="button">Remove</button>
       </div>
       <p class="hint" id="custom-image-hint" style="display:none;">
-        Applies to this Control Panel window. The image is downscaled
-        and stored locally on your machine (browser storage) - never
-        uploaded anywhere.
+        Your image is resized and stored on this PC for all CS Tracker windows.
       </p>
 
       <div class="control-row">
-        <label>Panel opacity</label>
+        <label for="panel-opacity">Panel opacity</label>
         <input id="panel-opacity" type="range" min="0.3" max="1" step="0.02" value="0.92" />
         <span id="panel-opacity-value" class="range-value">92%</span>
       </div>
 
-      <div class="preview-wrap">
-        <canvas id="preview-canvas"></canvas>
-        <div id="preview-panel">Preview</div>
-      </div>
-
       <div class="control-row">
-        <button id="apply-btn" class="primary-btn">Apply</button>
-        <button id="reset-btn" class="secondary-btn">Reset to Default</button>
+        <button id="show-scene" type="button" class="primary-btn">View background</button>
+        <button id="reset-btn" class="secondary-btn">Reset background</button>
       </div>
-      <div class="note-status" id="save-status"></div>
     </section>
 
     <section class="launcher-section" id="display-section">
@@ -905,12 +940,23 @@
     </div>
   </div>
 
+  <dialog id="quick-search" aria-label="Quick search">
+    <div class="quick-entry">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+      <input id="quick-query" type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="quick-list" aria-label="Search CS Tracker" placeholder="Search pages, settings, players, matches or demos" autocomplete="off" spellcheck="false" autofocus>
+      <button id="quick-close" type="button" aria-label="Close search">Esc</button>
+    </div>
+    <div id="quick-list" role="listbox" aria-label="Results"></div>
+    <div id="quick-status" role="status"></div>
+  </dialog>
+
   <script src="matrix-bg.js"></script>
   <script src="galaxy-bg.js"></script>
   <script src="cyberpunk-bg.js"></script>
   <script src="teamspirit-bg.js"></script>
   <script src="settings-store.js"></script>
   <script src="api-key-fields.js"></script>
+  <script src="identity.js"></script>
   <script src="welcome.js"></script>
   <script src="saved-players-client.js"></script>
   <script src="tracker-render.js"></script>
@@ -933,5 +979,7 @@
   <script src="match-ratings.js"></script>
   <script src="player-hq-model.js"></script>
   <script src="player-hq.js"></script>
-<script src="deathmatch-launcher.js"></script></body>
+  <script src="deathmatch-launcher.js"></script>
+  <script src="launcher-extras.js"></script>
+</body>
 </html>

@@ -86,7 +86,7 @@ pub(super) fn find_cached(root: &Path, path: &Path) -> Result<Option<ImportedDem
         if entry.source_key == key {
             if let Ok(demo) = load(root, &entry.id) {
                 // Explicit re-import upgrades old caches without modifying their files.
-                if demo.summary.player_stats.is_empty() { continue; }
+                if demo.summary.player_stats.is_empty() || !demo.summary.objective_data { continue; }
                 return Ok(Some(demo));
             }
         }

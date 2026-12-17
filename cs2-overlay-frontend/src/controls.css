@@ -1,0 +1,101 @@
+/* Keep native selection, keyboard navigation and form events. */
+:root {
+  color-scheme: dark;
+  --field-bg: color-mix(in srgb,var(--scene-base) 58%,#070911);
+  --field-line: color-mix(in srgb,var(--scene-accent) 24%,transparent);
+  --field-type: var(--type,Inter,"Segoe UI",sans-serif);
+}
+:root[data-font=tactical] { --field-type: TrackerMono,Consolas,monospace }
+:root[data-font=minimal] { --field-type: "Segoe UI",sans-serif }
+:root[data-font=theme] { --field-type: var(--heading) }
+html body :is(select,option,textarea,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file])) {
+  font-family: var(--field-type) !important;
+  color-scheme:dark;
+}
+html body :is(input,textarea)::placeholder {
+  font-family:var(--field-type);
+  color:color-mix(in srgb,var(--scene-accent) 22%,#9496aa);
+  opacity:1;
+}
+html body #launcher :is(.control-row input:not([type=checkbox],[type=range],[type=color],[type=file]),select),
+html body select:not([multiple]) {
+  color:#f3f2fc;
+  background-color:var(--field-bg);
+  border:1px solid var(--field-line);
+  border-radius:9px;
+  min-width:0;
+  min-height:36px;
+  padding:8px 12px;
+  font-size:13px;
+  font-weight:550;
+  transition:border-color .15s,box-shadow .15s;
+}
+#launcher .control-row input[type=password] { flex:1; width:0 }
+#launcher .control-row :is(input,select):focus-visible,body select:focus-visible {
+  outline:0;
+  border-color:var(--scene-accent);
+  box-shadow:0 0 0 3px var(--field-line);
+}
+#tab-setup :is(.hint,.hint-inline,.badge-optional,.empty-state) {color:#b4b6ca}
+#tab-setup :is(h2,a) {color:var(--scene-accent)}
+#tab-setup .control-row > label:not(.toggle-switch) {color:#d5d6e5;font-size:12px}
+#tab-setup .control-row:has(input[type=password]) {
+  display:grid;
+  grid-template-columns:110px minmax(0,1fr) 12px;
+  align-items:center;
+}
+#tab-setup .control-row input[type=password] {width:100%;text-overflow:ellipsis}
+#tab-setup .status-dot {box-shadow:0 0 0 4px #ffffff0a}
+#tab-setup .control-row input[type=password]:focus {background-color:var(--scene-base)}
+#tab-appearance .control-row > label {font-family:var(--field-type);font-weight:550;color:#c9cadd}
+@supports (appearance:base-select) {
+  body select:not([multiple]), body select:not([multiple])::picker(select) {
+    appearance:base-select;
+    font-family:var(--field-type);
+  }
+  body select::picker-icon {color:var(--scene-accent);font-size:11px;transition:rotate .16s}
+  body select:open::picker-icon {rotate:180deg}
+  body select::picker(select) {
+    margin-block:5px;
+    padding:6px;
+    max-height:min(420px,55vh);
+    background:linear-gradient(140deg,var(--scene-base),var(--field-bg));
+    color:#e4e6f4;
+    border:1px solid var(--field-line);
+    border-radius:13px;
+    box-shadow:0 16px 42px #0009;
+    scrollbar-width:thin;
+    scrollbar-color:var(--scene-accent) transparent;
+  }
+  html body select option {
+    display:flex;
+    align-items:center;
+    padding:9px 10px;
+    gap:10px;
+    border-radius:7px;
+    background:transparent;
+    color:inherit;
+    font-size:13px;
+    font-weight:500;
+  }
+  body select option::checkmark {order:2;margin-left:auto;color:var(--scene-accent)}
+  body select option:checked {background:var(--field-line);color:#fff;font-weight:700}
+  body select option:is(:hover,:focus-visible) {background:#ffffff14;outline:1px solid var(--field-line)}
+  #bg-mode option::before {
+    content:"";width:30px;height:20px;flex-shrink:0;border-radius:5px;
+    background:var(--swatch,linear-gradient(125deg,#2c344c,#0b0c14));
+    box-shadow:inset 0 0 0 1px #ffffff26;
+  }
+  [value=galaxy-live] {--swatch:radial-gradient(circle at 70% 22%,#fff 1px,transparent 2px),linear-gradient(145deg,#060918,#766bad,#120e24)}
+  [value=sakura] {--swatch:linear-gradient(140deg,#fdaec9,#652b58,#26102d)}
+  [value=garden] {--swatch:linear-gradient(#dd995f,#863b39 45%,#152535 50%)}
+  [value=aurora] {--swatch:linear-gradient(165deg,#07091b,#59deb4,#3872ae,#110f31)}
+  [value=mountains] {--swatch:linear-gradient(#a3b2c7,#485367,#1c2435)}
+  [value=lanterns] {--swatch:radial-gradient(circle,#ffe1ad,#e48035,#2c1822 60%)}
+  [value=rain] {--swatch:repeating-linear-gradient(105deg,#163452 0 4px,#59829f 5px)}
+  [value=matrix] {--swatch:repeating-linear-gradient(90deg,#061107 0 4px,#25cd73 5px)}
+  [value=cyberpunk] {--swatch:linear-gradient(130deg,#ff449f,#61137a,#37bbff)}
+  [value=teamspirit] {--swatch:linear-gradient(140deg,#fff,#555,#111)}
+  [value=solid] {--swatch:var(--scene-color)}
+  [value=gradient] {--swatch:linear-gradient(130deg,var(--scene-start),var(--scene-end))}
+}

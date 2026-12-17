@@ -1,0 +1,388 @@
+@property --dm-intro-wipe-position {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+.dm-intro-overlay {
+  --dm-intro-ink: #ececf2;
+  --dm-intro-muted: #8b8b9c;
+  --dm-intro-accent: #8b5cf6;
+  --dm-intro-t: #f5a524;
+  --dm-intro-ct: #5aa9ff;
+  --dm-intro-hit: #ff4d5e;
+  --dm-intro-font: Inter, 'Segoe UI', system-ui, sans-serif;
+  color: var(--dm-intro-ink);
+}
+
+/* overlay: slanted wipe reveals the app underneath */
+.dm-intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #0d0d11;
+  overflow: hidden;
+}
+
+.dm-intro-overlay[hidden] {
+  display: none;
+}
+
+.dm-intro-overlay.dm-intro-out {
+  clip-path: polygon(var(--dm-intro-wipe-position) 0,100% 0,100% 100%,calc(var(--dm-intro-wipe-position) - 20%) 100%);
+  animation: dm-intro-wipe .42s cubic-bezier(.7,0,.3,1) forwards;
+}
+
+@keyframes dm-intro-wipe {
+  from {
+    --dm-intro-wipe-position: 0%;
+    opacity: 1;
+  }
+  to {
+    --dm-intro-wipe-position: 120%;
+    opacity: 0;
+  }
+}
+/* targets */
+.dm-intro-field {
+  position: absolute;
+  inset: 0;
+}
+
+.dm-intro-field.dm-intro-shake {
+  animation: dm-intro-shake .12s;
+}
+
+@keyframes dm-intro-shake {
+  25% {
+    transform: translate(-3px,2px);
+  }
+  50% {
+    transform: translate(3px,-2px);
+  }
+}
+.dm-intro-target {
+  position: absolute;
+  margin: -6px 0 0 -6px;
+  width: 12px;
+  height: 12px;
+  color: var(--dm-intro-t);
+}
+
+.dm-intro-target.dm-intro-ct {
+  color: var(--dm-intro-ct);
+}
+
+.dm-intro-running .dm-intro-target {
+  animation: dm-intro-target-in .3s var(--dm-intro-delay) backwards;
+}
+
+@keyframes dm-intro-target-in {
+  from {
+    opacity: 0;
+    transform: scale(.3);
+  }
+}
+.dm-intro-dot {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 14px currentColor;
+}
+
+.dm-intro-dot::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.dm-intro-name {
+  position: absolute;
+  left: 18px;
+  top: -2px;
+  font: 500 11px var(--dm-intro-font);
+  color: var(--dm-intro-muted);
+  white-space: nowrap;
+  transition: opacity .2s;
+}
+
+.dm-intro-dead .dm-intro-dot {
+  animation: dm-intro-target-hit .4s forwards;
+}
+
+.dm-intro-dead .dm-intro-dot::after {
+  animation: dm-intro-hit-ring .4s ease-out;
+}
+
+.dm-intro-dead .dm-intro-name {
+  opacity: .3;
+  text-decoration: line-through;
+}
+
+@keyframes dm-intro-target-hit {
+  30% {
+    transform: scale(1.9);
+    opacity: .9;
+  }
+  100% {
+    transform: scale(.3);
+    opacity: .15;
+  }
+}
+
+@keyframes dm-intro-hit-ring {
+  0% {
+    opacity: .9;
+    transform: scale(.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+/* kill feed, like the one in game */
+.dm-intro-feed {
+  position: absolute;
+  top: 22px;
+  right: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  transition: opacity .3s;
+}
+
+.dm-intro-kill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--dm-intro-hit);
+  border-radius: 3px;
+  background: rgba(10,10,14,.72);
+  font: 600 13px var(--dm-intro-font);
+  animation: dm-intro-kill-in .16s cubic-bezier(.2,.9,.3,1);
+}
+
+.dm-intro-kill svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--dm-intro-ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.dm-intro-kill .dm-intro-t {
+  color: var(--dm-intro-t);
+}
+.dm-intro-kill .dm-intro-ct {
+  color: var(--dm-intro-ct);
+}
+
+@keyframes dm-intro-kill-in {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+/* crosshair */
+.dm-intro-crosshair {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transition: transform .12s cubic-bezier(.15,.9,.25,1),opacity .15s;
+  will-change: transform;
+}
+
+.dm-intro-crosshair-lines {
+  position: absolute;
+  inset: 0;
+  transition: transform .2s ease;
+}
+
+.dm-intro-crosshair-lines i {
+  position: absolute;
+  background: #fff;
+  box-shadow: 0 0 8px var(--dm-intro-accent);
+}
+
+.dm-intro-crosshair-lines i:nth-child(1) {
+  left: -1px;
+  top: -24px;
+  width: 2px;
+  height: 12px;
+}
+
+.dm-intro-crosshair-lines i:nth-child(2) {
+  left: -1px;
+  top: 12px;
+  width: 2px;
+  height: 12px;
+}
+
+.dm-intro-crosshair-lines i:nth-child(3) {
+  left: -24px;
+  top: -1px;
+  width: 12px;
+  height: 2px;
+}
+
+.dm-intro-crosshair-lines i:nth-child(4) {
+  left: 12px;
+  top: -1px;
+  width: 12px;
+  height: 2px;
+}
+
+.dm-intro-crosshair b {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.dm-intro-crosshair.dm-intro-locked .dm-intro-crosshair-lines {
+  transform: scale(.45);
+}
+
+.dm-intro-hit-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+
+.dm-intro-hit-marker i {
+  position: absolute;
+  left: -1px;
+  top: -5px;
+  width: 2px;
+  height: 10px;
+  background: #fff;
+}
+
+.dm-intro-hit-marker i:nth-child(1) {
+  transform: rotate(45deg) translateY(-15px);
+}
+
+.dm-intro-hit-marker i:nth-child(2) {
+  transform: rotate(135deg) translateY(-15px);
+}
+
+.dm-intro-hit-marker i:nth-child(3) {
+  transform: rotate(225deg) translateY(-15px);
+}
+
+.dm-intro-hit-marker i:nth-child(4) {
+  transform: rotate(315deg) translateY(-15px);
+}
+
+.dm-intro-crosshair.dm-intro-shot .dm-intro-hit-marker {
+  animation: dm-intro-hit-marker .22s ease-out;
+}
+
+@keyframes dm-intro-hit-marker {
+  0% {
+    opacity: 1;
+    transform: scale(.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+/* title */
+.dm-intro-title {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%,-50%);
+  font: 800 clamp(40px,9vw,120px)/1 var(--dm-intro-font);
+  letter-spacing: -.035em;
+  white-space: nowrap;
+}
+
+.dm-intro-title span {
+  display: block;
+  clip-path: inset(0 100% 0 0);
+}
+
+.dm-intro-title::after {
+  content: '';
+  position: absolute;
+  top: -6%;
+  bottom: -6%;
+  left: 0;
+  width: 3px;
+  background: #fff;
+  box-shadow: 0 0 18px 3px var(--dm-intro-accent);
+  opacity: 0;
+}
+
+.dm-intro-title-shown .dm-intro-title span {
+  animation: dm-intro-title-reveal .38s cubic-bezier(.7,0,.2,1) forwards;
+}
+
+.dm-intro-title-shown .dm-intro-title::after {
+  animation: dm-intro-title-edge .38s cubic-bezier(.7,0,.2,1) forwards;
+}
+
+@keyframes dm-intro-title-reveal {
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes dm-intro-title-edge {
+  0% {
+    left: 0;
+    opacity: 1;
+  }
+  99% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+.dm-intro-title-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dm-intro-title-shown .dm-intro-title-flash {
+  animation: dm-intro-title-flash .3s ease-out;
+}
+
+@keyframes dm-intro-title-flash {
+  0% {
+    opacity: .18;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.dm-intro-title-shown .dm-intro-crosshair {
+  opacity: 0;
+}
+
+.dm-intro-title-shown .dm-intro-target,.dm-intro-title-shown .dm-intro-feed {
+  opacity: .12;
+  transition: opacity .3s;
+}
+

@@ -9,7 +9,11 @@ const SETTINGS_KEY = "cs2-overlay-settings";
 const SETTINGS_EVENT = "cs2-overlay-settings-updated";
 
 const DEFAULT_SETTINGS = {
-  backgroundMode: "default", // 'default' | 'solid' | 'gradient' | 'matrix' | 'galaxy-live' | 'cyberpunk' | 'teamspirit' | 'custom'
+  backgroundMode: "default",
+  fontStyle: "theme",
+  textSize: "default",
+  sceneSpeed: 1,
+  sceneMotion: "system",
   solidColor: "#0a0d12",
   gradientFrom: "#0a0d12",
   gradientTo: "#12161d",
@@ -17,9 +21,6 @@ const DEFAULT_SETTINGS = {
   matrixColor: "#22c55e",
   matrixSpeed: 1,
   matrixDensity: 1,
-  // 'galaxy-live' backgroundMode - animated Milky Way canvas effect (see
-  // galaxy-bg.js GalaxyBackground) - drift/twinkle speed multiplier,
-  // same "Speed" slider pattern as the Matrix rain effect above.
   galaxySpeed: 1,
   // 'cyberpunk' backgroundMode - animated synthwave skyline canvas effect
   // (see cyberpunk-bg.js CyberpunkBackground) - overall animation speed
@@ -39,6 +40,7 @@ const DEFAULT_SETTINGS = {
   // `applyUiTheme`); 'hud' needs no extra class since it's the default
   // look already baked into styles.css/launcher.css.
   uiTheme: "hud", // 'hud' | 'glass'
+  welcomeDesign: "aurora",
   welcomeAnimation: true, // Once per full launch, using the locally linked profile.
   // 'custom' backgroundMode - a user-uploaded image, stored as a data URL
   // (see launcher.js `handleCustomBackgroundFile` - downscaled client-side
@@ -147,123 +149,77 @@ function onSettingsUpdated(callback) {
   return () => unlistenFn();
 }
 
-/**
- * Applies the background style to the given DOM elements.
- * @param {object} settings
- * @param {HTMLElement} appEl - the main #app container (panel background/opacity)
- * @param {HTMLCanvasElement} canvasEl - the shared animated-background canvas (matrix / galaxy / cyberpunk / team spirit - only one mode is ever active at a time)
- * @param {object} effects - the animated-effect instances for this window, all optional:
- *   @param {MatrixRain} [effects.matrix] - matrix-bg.js MatrixRain instance
- *   @param {GalaxyBackground} [effects.galaxy] - galaxy-bg.js GalaxyBackground instance (animated "galaxy-live" mode)
- *   @param {CyberpunkBackground} [effects.cyberpunk] - cyberpunk-bg.js CyberpunkBackground instance
- *   @param {TeamSpiritBackground} [effects.teamSpirit] - teamspirit-bg.js TeamSpiritBackground instance
- */
-function applyBackground(settings, appEl, canvasEl, effects = {}) {
-  const opacity = settings.panelOpacity ?? DEFAULT_SETTINGS.panelOpacity;
-  const { matrix: matrixInstance, galaxy: galaxyInstance, cyberpunk: cyberpunkInstance, teamSpirit: teamSpiritInstance } = effects;
-
-  if (matrixInstance) matrixInstance.stop();
-  if (galaxyInstance) galaxyInstance.stop();
-  if (cyberpunkInstance) cyberpunkInstance.stop();
-  if (teamSpiritInstance) teamSpiritInstance.stop();
-  if (canvasEl) canvasEl.style.display = "none";
-
-  // Reset any image-mode styling first - each case below sets only what
-  // it needs, so a leftover backgroundImage from a previous mode can
-  // never bleed through (e.g. switching from "custom" to "solid").
-  appEl.style.backgroundImage = "";
-  appEl.style.backgroundSize = "";
-  appEl.style.backgroundPosition = "";
-  appEl.style.backgroundRepeat = "";
-
-  switch (settings.backgroundMode) {
-    case "solid": {
-      appEl.style.background = hexToRgba(settings.solidColor, opacity);
-      appEl.style.backdropFilter = "none";
-      break;
+// A window owns one canvas. Only create the selected effect, and do not
+// restart it when a font, opacity or unrelated account setting changes.
+function createAppearance(canvas, backdrop) {
+  let effect, mode, lastSettings;
+  const root = document.documentElement;
+  function stop() {
+    effect?.stop();
+    effect = null;
+    mode = null;
+    canvas.style.display = "none";
+  }
+  function apply(settings) {
+    lastSettings = settings;
+    const next = settings.backgroundMode;
+    const opacity = settings.panelOpacity ?? DEFAULT_SETTINGS.panelOpacity;
+    const scene = window.SceneBackground.modes.includes(next);
+    const font = ["theme", "modern", "minimal", "tactical"].includes(settings.fontStyle) ? settings.fontStyle : "default";
+    const themed = next !== "default" && (next !== "custom" || !!settings.customBackgroundImage);
+    root.classList.toggle("themed", themed);
+    root.style.setProperty("--scene-color", settings.solidColor);
+    root.style.setProperty("--scene-end", settings.gradientTo);
+    root.style.setProperty("--scene-start", settings.gradientFrom);
+    root.style.setProperty("--matrix-color", settings.matrixColor);
+    root.dataset.font = font === "theme" && !themed ? "default" : font;
+    root.dataset.textSize = settings.textSize === "large" ? "large" : "default";
+    root.dataset.background = next;
+    root.style.setProperty("--panel-opacity", opacity);
+    applyUiTheme(settings.uiTheme);
+    if (document.hidden) return;
+    if (mode !== next) {
+      stop();
+      backdrop.style.background = "";
+      mode = next;
+      if (scene) effect = new window.SceneBackground(canvas);
+      if (mode === "matrix") effect = new window.MatrixRain(canvas);
+      if (mode === "cyberpunk") effect = new window.CyberpunkBackground(canvas);
+      if (mode === "teamspirit") effect = new window.TeamSpiritBackground(canvas);
     }
-    case "gradient": {
-      appEl.style.background = `linear-gradient(160deg, ${hexToRgba(
-        settings.gradientFrom,
-        opacity,
-      )}, ${hexToRgba(settings.gradientTo, opacity)})`;
-      appEl.style.backdropFilter = "none";
-      break;
-    }
-    case "matrix": {
-      if (canvasEl) {
-        canvasEl.style.display = "block";
-        if (matrixInstance) {
-          matrixInstance.start({
-            color: settings.matrixColor,
-            speed: settings.matrixSpeed,
-            density: settings.matrixDensity,
-          });
-        }
-      }
-      appEl.style.background = hexToRgba("#0a0d12", opacity);
-      appEl.style.backdropFilter = "blur(2px)";
-      break;
-    }
-    case "galaxy-live": {
-      // Animated Milky Way canvas effect (see galaxy-bg.js) - parallax
-      // twinkling stars, drifting nebula glows, occasional shooting stars.
-      if (canvasEl) {
-        canvasEl.style.display = "block";
-        if (galaxyInstance) {
-          galaxyInstance.start({ speed: settings.galaxySpeed });
-        }
-      }
-      appEl.style.background = hexToRgba("#05060a", opacity);
-      appEl.style.backdropFilter = "blur(1px)";
-      break;
-    }
-    case "cyberpunk": {
-      // Animated synthwave skyline canvas effect (see cyberpunk-bg.js).
-      if (canvasEl) {
-        canvasEl.style.display = "block";
-        if (cyberpunkInstance) {
-          cyberpunkInstance.start({ speed: settings.cyberpunkSpeed });
-        }
-      }
-      appEl.style.background = hexToRgba("#05010a", opacity);
-      appEl.style.backdropFilter = "blur(1px)";
-      break;
-    }
-    case "teamspirit": {
-      // Animated mono-tactical radar canvas effect with the Team Spirit
-      // logo centered (see teamspirit-bg.js).
-      if (canvasEl) {
-        canvasEl.style.display = "block";
-        if (teamSpiritInstance) {
-          teamSpiritInstance.start({ speed: settings.teamSpiritSpeed });
-        }
-      }
-      appEl.style.background = hexToRgba("#050505", opacity);
-      appEl.style.backdropFilter = "blur(1px)";
-      break;
-    }
-    case "custom": {
-      if (settings.customBackgroundImage) {
-        applyImageBackground(appEl, settings.customBackgroundImage, opacity);
-      } else {
-        // No image uploaded yet - fall back to the default theme rather
-        // than showing a blank/broken background.
-        console.warn('backgroundMode is "custom" but no customBackgroundImage is set - falling back to default.');
-        appEl.style.background = "";
-        appEl.style.backdropFilter = "";
-      }
-      break;
-    }
-    default: {
-      // 'default': the original dark theme (styles.css --bg-app variable).
-      // Also the graceful fallback for the removed static "galaxy" image
-      // mode in the unlikely case migrateSettings() didn't already remap
-      // it (see loadSettings()).
-      appEl.style.background = "";
-      appEl.style.backdropFilter = "";
+    if (effect) {
+      canvas.style.display = "block";
+      const options = scene ? {mode, motion:settings.sceneMotion, speed: mode === "galaxy-live" ? settings.galaxySpeed : settings.sceneSpeed}
+        : mode === "matrix" ? {color:settings.matrixColor, speed:settings.matrixSpeed, density:settings.matrixDensity}
+        : {speed: mode === "cyberpunk" ? settings.cyberpunkSpeed : settings.teamSpiritSpeed};
+      if (effect.running) effect.updateOptions(options);
+      else effect.start(options);
+      backdrop.style.background = hexToRgba("#080a10", opacity * (scene ? .23 : .45));
+    } else if (mode === "solid") {
+      backdrop.style.background = settings.solidColor;
+    } else if (mode === "gradient") {
+      backdrop.style.background = "linear-gradient(160deg," + settings.gradientFrom + "," + settings.gradientTo + ")";
+    } else if (mode === "custom" && settings.customBackgroundImage) {
+      applyImageBackground(backdrop, settings.customBackgroundImage, opacity * .55);
+    } else {
+      backdrop.style.background = "";
     }
   }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stop();
+    else if (lastSettings) apply(lastSettings);
+  });
+  return apply;
+}
+
+function syncAppearance(canvas, backdrop) {
+  const apply = createAppearance(canvas, backdrop);
+  const refresh = () => apply(loadSettings());
+  refresh();
+  onSettingsUpdated(refresh);
+  window.addEventListener("storage", event => {
+    if (event.key === SETTINGS_KEY || event.key === null) refresh();
+  });
 }
 
 /**
@@ -271,7 +227,7 @@ function applyBackground(settings, appEl, canvasEl, effects = {}) {
  * toggling a `theme-glass` class on <body> - see theme-glass.css for the
  * actual overrides (this is deliberately just a class toggle, no other
  * logic, so it can be called both on load and instantly on change).
- * INDEPENDENT of `applyBackground()` above - see DEFAULT_SETTINGS.uiTheme
+ * Independent of the selected scene - see DEFAULT_SETTINGS.uiTheme
  * doc comment for why these two are kept separate.
  */
 function applyUiTheme(uiTheme) {
@@ -287,27 +243,10 @@ function applyUiTheme(uiTheme) {
  */
 function applyImageBackground(appEl, imageUrl, opacity) {
   const overlay = hexToRgba("#0a0d12", opacity);
-  // IMPORTANT (bug fix - this was the actual cause of "Custom image
-  // doesn't work"): the `background` shorthand property, even when set
-  // to an EMPTY string, resets every one of its longhand sub-properties
-  // (background-image/-size/-position/-repeat/etc.) to their initial
-  // (unset) value - this is documented CSSOM/shorthand behavior, not a
-  // browser bug. The previous version set `backgroundImage` etc. FIRST
-  // and then `background = ""` AFTER, which immediately wiped out the
-  // very `backgroundImage` (and size/position/repeat) it had just set,
-  // one JS statement earlier - so the custom image was silently cleared
-  // the instant this function ran, every time. Clearing the shorthand
-  // must happen FIRST (or not at all), never after setting the
-  // longhands - see also `applyBackground()` above, which already
-  // resets `backgroundImage`/`backgroundSize`/`backgroundPosition`/
-  // `backgroundRepeat` individually (not via the shorthand) at the top
-  // of every call, so clearing `background` here again is redundant
-  // anyway.
   appEl.style.backgroundImage = `linear-gradient(${overlay}, ${overlay}), url('${imageUrl}')`;
   appEl.style.backgroundSize = "cover";
   appEl.style.backgroundPosition = "center";
   appEl.style.backgroundRepeat = "no-repeat";
-  appEl.style.backdropFilter = "none";
 }
 
 /**
@@ -341,8 +280,13 @@ window.OverlaySettingsStore = {
   loadSettings,
   saveSettings,
   onSettingsUpdated,
-  applyBackground,
+  createAppearance,
+  syncAppearance,
   applyUiTheme,
   hexToRgba,
   hotkeyLabel,
 };
+
+// Secondary windows are readers. Only the Control Panel edits preferences.
+const sharedScene = document.querySelector("canvas.app-scene:not(#matrix-canvas)");
+if (sharedScene) syncAppearance(sharedScene, document.querySelector(".app-backdrop"));

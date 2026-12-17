@@ -17,6 +17,34 @@
     deaths:finite(item.deaths)?item.deaths:null,rating:finite(item.faceitRating)?item.faceitRating:null,
     label:item.opponentTeamName||'FACEIT match',score:item.teamScore==null||item.opponentScore==null?'—':`${item.teamScore}:${item.opponentScore}`
   };}
+  function applyMatchRating(record,summary,playerId){
+    if(summary?.matchId!==record.externalId)return record;
+    const matches=[...(summary.teamA?.players||[]),...(summary.teamB?.players||[])].filter(p=>p.playerId===playerId);
+    if(matches.length!==1)return record;
+    const ratings=typeof module==='object'?require('./match-ratings.js'):globalThis.MatchRatings;
+    return {...record,trackerRating:ratings.trackerRating(matches[0],summary),ratingFetchedAt:summary.fetchedAt||new Date().toISOString()};
+  }
+  function achievements(records,owner){
+    const seen=new Set(),wonMaps=new Set();
+    let wins=0,peakKills=0;
+    for(const row of records){
+      if(!owner||row?.source!=='faceit-api'||row.identifier?.toLowerCase()!==owner.toLowerCase()||
+        !row.externalId||seen.has(row.externalId)||!['W','L'].includes(row.result))continue;
+      seen.add(row.externalId);
+      if(Number.isInteger(row.kills))peakKills=Math.max(peakKills,row.kills);
+      if(row.result==='W'){
+        wins++;
+        const map=row.map?.trim().toLowerCase().replace(/^de_/,'');
+        if(map && /^[a-z0-9_]+$/.test(map) && map!=='unknown')wonMaps.add(map);
+      }
+    }
+    return [
+      {id:'wins',label:'Five wins',rule:'Win 5 matches',earned:wins>=5},
+      {id:'pool',label:'Map explorer',rule:'Win on 3 different maps',earned:wonMaps.size>=3},
+      {id:'thirty',label:'30 bomb',rule:'Get 30 kills in one match',earned:peakKills>=30},
+      {id:'fifty',label:'Regular',rule:'Finish 50 matches',earned:seen.size>=50}
+    ];
+  }
   function link(state,matchId,demoId,confirmed,now=new Date().toISOString()){
     if(!confirmed)throw new Error('An explicit match confirmation is required.');
     const owner=Object.entries(state.links).find(([id,v])=>id!==matchId&&v.demoId===demoId);
@@ -50,5 +78,5 @@
       survival:survival.length?survival.filter(r=>r.survived).length/survival.length*100:null,survivalSample:survival.length,
       throws:selected.reduce((n,r)=>n+r.utilityThrows,0)};
   }
-  return {empty,migrate,online,link,filter,aggregate,compare,demoStats,merge};
+  return {achievements,applyMatchRating,empty,migrate,online,link,filter,aggregate,compare,demoStats,merge};
 });

@@ -17,6 +17,7 @@
   background: radial-gradient(circle at 30% 20%, var(--bg-panel-alt) 0%, var(--bg-void) 65%);
   transition: opacity 0.25s ease;
 }
+#onboarding-overlay.onb-overlay[hidden] { display: none; }
 .onb-overlay.onb-hidden {
   opacity: 0;
   pointer-events: none;

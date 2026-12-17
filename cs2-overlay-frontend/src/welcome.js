@@ -4,24 +4,47 @@
   const cacheKey='cstracker-welcome-profile-v1',store=window.OverlaySettingsStore;
   const toggle=document.getElementById('welcome-animation-toggle');
   const feedback=document.getElementById('welcome-setting-status');
-  let currentStatus=null,hasStatus=false,started=false,finish=null;
+  const design=document.getElementById('welcome-design');
+  const normalizeDesign=value=>['aurora','glass','hairline'].includes(value)?value:'aurora';
+  const { roleForName, renderRole, faceitLevel }=window.CSTrackerIdentity;
+  let currentStatus=null,hasStatus=false,started=false,finish=null,previewPlaying=false;
   const enabled=()=>store.loadSettings().welcomeAnimation!==false;
-  const safeProfile=p=>p?.providerUserId?{provider:p.provider||'',id:String(p.providerUserId),name:String(p.displayName||'Player').slice(0,100),avatar:typeof p.avatarUrl==='string'&&/^https:\/\//i.test(p.avatarUrl)?p.avatarUrl:null}:null;
-  const fromStatus=status=>safeProfile(status?.faceit||status?.steam);
+  function fromStatus(status){
+    const primary=status?.faceit?.providerUserId?status.faceit:status?.steam;
+    if(!primary?.providerUserId)return null;
+    const safeAvatar=url=>typeof url==='string'&&/^https:\/\//i.test(url)?url:null;
+    return {
+      provider:primary.provider||'',
+      id:String(primary.providerUserId),
+      steamId:status.steam?.providerUserId||null,
+      name:String(primary.displayName||'Player').slice(0,100),
+      avatar:safeAvatar(status.steam?.avatarUrl)||safeAvatar(primary.avatarUrl),
+      level:faceitLevel(status.faceit?.extra?.level),
+    };
+  }
   function readCached(){try{const p=JSON.parse(localStorage.getItem(cacheKey));return p&&typeof p.id==='string'&&typeof p.name==='string'?p:null;}catch{return null;}}
   function acceptStatus(status){
     const before=fromStatus(currentStatus),next=fromStatus(status);
     currentStatus=status;hasStatus=true;
     try{if(next)localStorage.setItem(cacheKey,JSON.stringify(next));else localStorage.removeItem(cacheKey);}catch{/* Presentation caching must never block login. */}
-    if(finish&&(before?.id!==next?.id||before?.provider!==next?.provider))finish();
+    // Startup plays from a profile snapshot. The first live status can arrive
+    // mid-animation and must not dismiss it. Preview still follows account changes.
+    if(previewPlaying&&(before?.id!==next?.id||before?.provider!==next?.provider||before?.steamId!==next?.steamId))finish?.();
   }
   window.addEventListener('cstracker-account-status',event=>acceptStatus(event.detail));
   if(window.CSTrackerAccountStatus)acceptStatus(window.CSTrackerAccountStatus);
-  function show(profile,revealApp=()=>{},offline=false){
+  function show(profile,revealApp=()=>{},offline=false,preview=false){
     if(!profile){revealApp();return Promise.resolve(false);}
     if(finish)finish();
     const avatar=document.getElementById('welcome-avatar'),name=document.getElementById('welcome-name');
+    const variant=normalizeDesign(store.loadSettings().welcomeDesign);
+    overlay.dataset.design=variant;
     name.textContent=profile.name;
+    renderRole(document.getElementById('welcome-role'),roleForName(profile.name));
+    const level=faceitLevel(profile.level);
+    const icon=document.getElementById('welcome-level');
+    icon.src=level?`assets/faceit-levels/level${level}.png`:'assets/faceit-levels/unranked.png';
+    document.getElementById('welcome-level-label').textContent=level?`FACEIT level ${level}`:'FACEIT level unavailable';
     document.getElementById('welcome-source').textContent=offline?'Saved profile · offline':'Your Player HQ is ready.';
     const fallback=profile.name.trim().slice(0,2).toUpperCase()||'?';avatar.textContent=fallback;
     if(profile.avatar&&/^https:\/\//i.test(profile.avatar)){
@@ -31,25 +54,22 @@
     const launcher=document.getElementById('launcher'),previousFocus=document.activeElement,wasInert=launcher?.inert;
     if(launcher)launcher.inert=true;
     overlay.hidden=false;overlay.classList.remove('welcome-playing');void overlay.offsetWidth;overlay.classList.add('welcome-playing');
-    revealApp();document.getElementById('welcome-skip').focus({preventScroll:true});
+    revealApp();overlay.focus({preventScroll:true});
     return new Promise(resolve=>{
-      let timer,frame=0;
-      const halo=document.getElementById('welcome-halo'),motionStart=performance.now();
-      function animateGlow(now){if(!finish||!halo)return;halo.style.transform=`rotate(${(now-motionStart)*.18}deg)`;frame=requestAnimationFrame(animateGlow);}
-      const keydown=event=>{if(event.key==='Escape'){event.preventDefault();done();}else if(event.key==='Tab'){event.preventDefault();document.getElementById('welcome-skip').focus();}};
+      let timer;
+      const keydown=event=>{if(event.key==='Escape'){event.preventDefault();done();}else if(event.key==='Tab'){event.preventDefault();overlay.focus();}};
       const done=()=>{
         if(finish!==done)return;
-        clearTimeout(timer);if(frame)cancelAnimationFrame(frame);finish=null;overlay.hidden=true;overlay.classList.remove('welcome-playing');
+        clearTimeout(timer);finish=null;previewPlaying=false;overlay.hidden=true;overlay.classList.remove('welcome-playing');
         if(launcher)launcher.inert=wasInert;
         document.removeEventListener('keydown',keydown);
         if(previousFocus&&document.contains(previousFocus))previousFocus.focus?.({preventScroll:true});
         resolve(true);
       };
-      finish=done;document.addEventListener('keydown',keydown);timer=setTimeout(done,2000);
-      if(halo)frame=requestAnimationFrame(animateGlow);
+      finish=done;previewPlaying=preview;document.addEventListener('keydown',keydown);timer=setTimeout(done,3800);
     });
   }
-  document.getElementById('welcome-skip').addEventListener('click',()=>finish?.());
+
   async function start(revealApp){
     if(started){revealApp();return false;}started=true;
     try{
@@ -58,6 +78,9 @@
         if(!first){revealApp();return false;}
       }
       if(!enabled()){revealApp();return false;}
+      // Start immediately with the locally saved identity when available.
+      const cached=readCached();
+      if(cached&&!hasStatus)return await show(cached,revealApp,true);
       // Bounded startup status check; a failed backend never traps the user.
       if(window.CSTrackerAccountReady)await window.CSTrackerAccountReady;
       const profile=hasStatus?fromStatus(currentStatus):readCached();
@@ -70,11 +93,26 @@
     try{store.saveSettings({...store.loadSettings(),welcomeAnimation:toggle.checked});feedback.textContent=toggle.checked?'Welcome enabled for the next full launch.':'Welcome disabled. CS Tracker will open directly.';if(!toggle.checked)finish?.();}
     catch{toggle.checked=enabled();feedback.textContent='Could not save this preference. Please retry.';}
   });
-  store.onSettingsUpdated(settings=>{toggle.checked=settings.welcomeAnimation!==false;if(!toggle.checked)finish?.();});
+  design.value=normalizeDesign(store.loadSettings().welcomeDesign);
+  design.addEventListener('change',()=>{
+    try{
+      store.saveSettings({...store.loadSettings(),welcomeDesign:normalizeDesign(design.value)});
+      feedback.textContent='Welcome screen design saved.';
+    }catch{
+      design.value=normalizeDesign(store.loadSettings().welcomeDesign);
+      feedback.textContent='Could not save this design. Please retry.';
+    }
+  });
+  store.onSettingsUpdated(settings=>{
+    toggle.checked=settings.welcomeAnimation!==false;
+    design.value=normalizeDesign(settings.welcomeDesign);
+    if(!toggle.checked)finish?.();
+  });
   document.getElementById('welcome-preview-btn').addEventListener('click',()=>{
     const profile=hasStatus?fromStatus(currentStatus):readCached();
     if(!profile){feedback.textContent='Connect FACEIT or Steam in Account to preview your personal welcome.';return;}
-    show(profile,()=>{},!hasStatus);
+    show(profile,()=>{},!hasStatus,true);
   });
   window.WelcomeExperience={start};
 })();
+

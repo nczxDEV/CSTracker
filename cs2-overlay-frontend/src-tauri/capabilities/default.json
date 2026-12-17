@@ -5,6 +5,9 @@
   "windows": ["launcher"],
   "permissions": [
     "core:default",
+    "core:window:allow-set-size",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
     "window-state:default",
     "updater:default",
     "process:default",

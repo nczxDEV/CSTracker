@@ -296,7 +296,9 @@ pub async fn dm_join(app: AppHandle, ip: String, min_free: u8) -> Result<(), Str
 #[tauri::command]
 pub async fn open_deathmatch(app: AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("deathmatch") {
-        w.show().map_err(|e| e.to_string())?;
+        if !w.is_visible().map_err(|e| e.to_string())? {
+            return Ok(());
+        }
         return w.set_focus().map_err(|e| e.to_string());
     }
     tauri::WebviewWindowBuilder::new(
@@ -306,6 +308,8 @@ pub async fn open_deathmatch(app: AppHandle) -> Result<(), String> {
     )
     .title("CS Tracker · Deathmatch Finder")
     .inner_size(1280.0, 850.0)
+    .background_color(tauri::webview::Color(13, 13, 17, 255))
+    .visible(false)
     .build()
     .map_err(|e| e.to_string())?;
     Ok(())

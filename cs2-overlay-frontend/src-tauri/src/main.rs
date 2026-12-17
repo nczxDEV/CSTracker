@@ -406,12 +406,29 @@ fn claim_startup_welcome(state: tauri::State<WelcomeShown>) -> bool {
     !state.0.swap(true, std::sync::atomic::Ordering::SeqCst)
 }
 
+#[tauri::command]
+async fn present_analysis_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    if !matches!(window.label(), "demo-analyzer" | "deathmatch") {
+        return Err("This command is only for analysis windows.".into());
+    }
+    window.show().map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(demo_analyzer::DemoAnalyzerState::default())
         .manage(WelcomeShown::default())
-        // Remembers window position/size across launches.
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Restore geometry without showing the analysis windows before their
+        // WebViews have painted the dark opening frame.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::all()
+                        - tauri_plugin_window_state::StateFlags::VISIBLE,
+                )
+                .build(),
+        )
         // Auto-updater - disabled by default (see tauri.conf.json
         // "plugins.updater.active": false) until you configure your own
         // GitHub Releases feed + signing key pair - see BUILD.md
@@ -550,6 +567,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             deathmatch::open_deathmatch, deathmatch::dm_catalog, deathmatch::dm_probe, deathmatch::dm_players, deathmatch::dm_join,
             claim_startup_welcome,
+            present_analysis_window,
             quit_completely,
             save_gsi_config_file,
             open_match_summary_window,

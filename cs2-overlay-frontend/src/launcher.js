@@ -1,14 +1,12 @@
 // CS Tracker - Control Panel (launcher) logic.
-// This is the ONLY window of the app: it shows your current/live CS2
-// match (via GSI) and a manual roster lookup mode directly inline, lets
-// you customize its own background (solid color / gradient / Matrix
-// rain), configure API keys (Setup Wizard), download the GSI config file,
-// and manage saved players.
 
 const BACKEND_URL = "http://localhost:3000";
 
 const els = {
-  launcherRoot: document.getElementById("launcher"),
+  backdrop: document.querySelector(".app-backdrop"),
+  sceneSpeed: document.getElementById("scene-speed"),
+  sceneMotion: document.getElementById("scene-motion"),
+  textSize: document.getElementById("text-size"),
   matrixCanvas: document.getElementById("matrix-canvas"),
   bgMode: document.getElementById("bg-mode"),
   solidColorRow: document.getElementById("solid-color-row"),
@@ -45,11 +43,7 @@ const els = {
   uiThemeToggle: document.getElementById("ui-theme-toggle"),
   panelOpacity: document.getElementById("panel-opacity"),
   panelOpacityValue: document.getElementById("panel-opacity-value"),
-  applyBtn: document.getElementById("apply-btn"),
   resetBtn: document.getElementById("reset-btn"),
-  saveStatus: document.getElementById("save-status"),
-  previewCanvas: document.getElementById("preview-canvas"),
-  previewPanel: document.getElementById("preview-panel"),
   savedPlayersList: document.getElementById("saved-players-list"),
   savedPlayersSearch: document.getElementById("saved-players-search"),
   savedPlayersSortBy: document.getElementById("saved-players-sort-by"),
@@ -122,10 +116,7 @@ const els = {
   displaySaveStatus: document.getElementById("display-save-status"),
 };
 
-let previewMatrix = null;
-let previewGalaxy = null;
-let previewCyberpunk = null;
-let previewTeamSpirit = null;
+const applyBackgroundToLauncher = window.OverlaySettingsStore.createAppearance(els.matrixCanvas, els.backdrop);
 let savedPlayersSortDir = "desc";
 
 // ---------------------------------------------------------------------------
@@ -180,6 +171,8 @@ function currentFormValues() {
     matrixColor: els.matrixColor.value,
     matrixSpeed: parseFloat(els.matrixSpeed.value),
     matrixDensity: parseFloat(els.matrixDensity.value),
+    sceneSpeed: parseFloat(els.sceneSpeed.value),
+    sceneMotion: els.sceneMotion.value,
     galaxySpeed: parseFloat(els.galaxySpeed.value),
     cyberpunkSpeed: parseFloat(els.cyberpunkSpeed.value),
     teamSpiritSpeed: parseFloat(els.teamspiritSpeed.value),
@@ -196,6 +189,12 @@ function populateForm(settings) {
   els.matrixSpeed.value = settings.matrixSpeed;
   els.matrixDensity.value = settings.matrixDensity;
   els.galaxySpeed.value = settings.galaxySpeed;
+  els.sceneSpeed.value = settings.sceneSpeed;
+  els.sceneMotion.value = settings.sceneMotion;
+  els.textSize.value = settings.textSize;
+  for (const button of document.querySelectorAll("#font-styles button")) {
+    button.setAttribute("aria-pressed", String(settings.fontStyle === button.dataset.style));
+  }
   els.cyberpunkSpeed.value = settings.cyberpunkSpeed;
   els.teamspiritSpeed.value = settings.teamSpiritSpeed;
   els.panelOpacity.value = settings.panelOpacity;
@@ -211,8 +210,15 @@ function updateRowVisibility() {
   els.matrixColorRow.style.display = mode === "matrix" ? "flex" : "none";
   els.matrixSpeedRow.style.display = mode === "matrix" ? "flex" : "none";
   els.matrixDensityRow.style.display = mode === "matrix" ? "flex" : "none";
-  els.galaxySpeedRow.style.display = mode === "galaxy-live" ? "flex" : "none";
-  els.galaxyLiveHint.style.display = mode === "galaxy-live" ? "block" : "none";
+  const scene = window.SceneBackground.modes.includes(mode);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const animate = els.sceneMotion.value === "animated" || (els.sceneMotion.value === "system" && !reduced);
+  els.sceneMotion.options[0].textContent = reduced ? "System default (still)" : "System default (animated)";
+  document.getElementById("scene-motion-row").style.display = scene ? "flex" : "none";
+  document.getElementById("scene-speed-row").style.display =
+    scene && animate && mode !== "galaxy-live" ? "flex" : "none";
+  els.galaxySpeedRow.style.display = mode === "galaxy-live" && animate ? "flex" : "none";
+  els.galaxyLiveHint.style.display = mode === "galaxy-live" && animate ? "block" : "none";
   els.cyberpunkSpeedRow.style.display = mode === "cyberpunk" ? "flex" : "none";
   els.cyberpunkHint.style.display = mode === "cyberpunk" ? "block" : "none";
   els.teamspiritSpeedRow.style.display = mode === "teamspirit" ? "flex" : "none";
@@ -232,6 +238,7 @@ function updateCustomImageStatus(settings) {
 function updateRangeLabels() {
   els.matrixSpeedValue.textContent = `${parseFloat(els.matrixSpeed.value).toFixed(1)}x`;
   els.matrixDensityValue.textContent = `${parseFloat(els.matrixDensity.value).toFixed(1)}x`;
+  document.getElementById("scene-speed-value").textContent = Number(els.sceneSpeed.value).toFixed(1) + "x";
   els.galaxySpeedValue.textContent = `${parseFloat(els.galaxySpeed.value).toFixed(1)}x`;
   els.cyberpunkSpeedValue.textContent = `${parseFloat(els.cyberpunkSpeed.value).toFixed(1)}x`;
   els.teamspiritSpeedValue.textContent = `${parseFloat(els.teamspiritSpeed.value).toFixed(1)}x`;
@@ -261,63 +268,30 @@ els.uiThemeToggle.querySelectorAll(".mp-toggle").forEach((btn) => {
   });
 });
 
-function updatePreview() {
-  const settings = currentFormValues();
-  const { applyBackground } = window.OverlaySettingsStore;
-
-  if (!previewMatrix) {
-    previewMatrix = new window.MatrixRain(els.previewCanvas);
-  }
-  if (!previewGalaxy) {
-    previewGalaxy = new window.GalaxyBackground(els.previewCanvas);
-  }
-  if (!previewCyberpunk) {
-    previewCyberpunk = new window.CyberpunkBackground(els.previewCanvas);
-  }
-  if (!previewTeamSpirit) {
-    previewTeamSpirit = new window.TeamSpiritBackground(els.previewCanvas);
-  }
-  applyBackground(settings, els.previewPanel, els.previewCanvas, {
-    matrix: previewMatrix,
-    galaxy: previewGalaxy,
-    cyberpunk: previewCyberpunk,
-    teamSpirit: previewTeamSpirit,
-  });
+function updateTypography(changes) {
+  const store = window.OverlaySettingsStore;
+  const settings = store.saveSettings({ ...store.loadSettings(), ...changes });
+  populateForm(settings);
+  applyBackgroundToLauncher(settings);
 }
-
-/**
- * Applies the "App Background" settings to the Control Panel window
- * itself (the `#launcher` container + the full-window `#matrix-canvas`
- * behind it), the same way this previously only applied to the (now
- * removed) separate transparent overlay window - reusing the exact same
- * generic `applyBackground()` helper (see settings-store.js), just
- * pointed at this window's own elements instead.
- */
-let launcherMatrix = null;
-let launcherGalaxy = null;
-let launcherCyberpunk = null;
-let launcherTeamSpirit = null;
-function applyBackgroundToLauncher(settings) {
-  const { applyBackground } = window.OverlaySettingsStore;
-  if (!launcherMatrix && els.matrixCanvas) {
-    launcherMatrix = new window.MatrixRain(els.matrixCanvas);
-  }
-  if (!launcherGalaxy && els.matrixCanvas) {
-    launcherGalaxy = new window.GalaxyBackground(els.matrixCanvas);
-  }
-  if (!launcherCyberpunk && els.matrixCanvas) {
-    launcherCyberpunk = new window.CyberpunkBackground(els.matrixCanvas);
-  }
-  if (!launcherTeamSpirit && els.matrixCanvas) {
-    launcherTeamSpirit = new window.TeamSpiritBackground(els.matrixCanvas);
-  }
-  applyBackground(settings, els.launcherRoot, els.matrixCanvas, {
-    matrix: launcherMatrix,
-    galaxy: launcherGalaxy,
-    cyberpunk: launcherCyberpunk,
-    teamSpirit: launcherTeamSpirit,
-  });
+for (const button of document.querySelectorAll("#font-styles button")) {
+  button.addEventListener("click", () => updateTypography({ fontStyle:button.dataset.style }));
 }
+els.textSize.addEventListener("change", () => updateTypography({ textSize:els.textSize.value }));
+
+const viewScene = document.getElementById("show-scene");
+const closeScene = document.getElementById("close-scene");
+function previewScene(open) {
+  document.getElementById("launcher").inert = open;
+  document.body.classList.toggle("scene-only", open);
+  closeScene.hidden = !open;
+  (open ? closeScene : viewScene).focus({preventScroll:true});
+}
+viewScene.onclick = () => previewScene(true);
+closeScene.onclick = () => previewScene(false);
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !closeScene.hidden) previewScene(false);
+});
 
 // ---------------------------------------------------------------------------
 // Custom background image upload ("Custom image..." backgroundMode) - lets
@@ -362,21 +336,8 @@ els.customImageInput.addEventListener("change", async () => {
   try {
     const dataUrl = await downscaleImageToDataUrl(file);
     const { saveSettings } = window.OverlaySettingsStore;
-    // IMPORTANT: persist via currentFormValues() (which reads the LIVE
-    // "Mode" dropdown, currently "custom" - this row is only visible/
-    // interactable while it is) rather than loadSettings() alone. The
-    // previous version only merged `customBackgroundImage` on top of the
-    // last-SAVED settings, so if the user had just switched the dropdown
-    // to "Custom image..." without clicking "Apply" first, the upload
-    // would silently save the image while leaving backgroundMode on
-    // whatever mode was previously applied - the image was stored, but
-    // never actually shown (this was the reported "Custom image doesn't
-    // work" bug: the small preview panel looked right because it renders
-    // straight from the live form, but the real Control Panel background
-    // and the persisted setting did not).
     const updated = saveSettings({ ...currentFormValues(), customBackgroundImage: dataUrl });
     updateCustomImageStatus(updated);
-    updatePreview();
     applyBackgroundToLauncher(updated);
   } catch (err) {
     console.warn("Custom background upload failed:", err);
@@ -390,7 +351,6 @@ els.customImageClearBtn.addEventListener("click", () => {
   const { saveSettings } = window.OverlaySettingsStore;
   const updated = saveSettings({ ...currentFormValues(), customBackgroundImage: null });
   updateCustomImageStatus(updated);
-  updatePreview();
   applyBackgroundToLauncher(updated);
 });
 
@@ -1209,6 +1169,8 @@ els.dodgeOrPlayLink.addEventListener("click", (e) => {
   els.matrixSpeed,
   els.matrixDensity,
   els.galaxySpeed,
+  els.sceneSpeed,
+  els.sceneMotion,
   els.cyberpunkSpeed,
   els.teamspiritSpeed,
   els.panelOpacity,
@@ -1216,24 +1178,16 @@ els.dodgeOrPlayLink.addEventListener("click", (e) => {
   el.addEventListener("input", () => {
     updateRowVisibility();
     updateRangeLabels();
-    updatePreview();
     applyBackgroundToLauncher(currentFormValues());
+  });
+  // Persist the completed gesture once, including large custom image settings.
+  el.addEventListener("change", () => {
+    const settings = window.OverlaySettingsStore.saveSettings(currentFormValues());
+    applyBackgroundToLauncher(settings);
   });
 });
 
-els.applyBtn.addEventListener("click", () => {
-  const { saveSettings } = window.OverlaySettingsStore;
-  const settings = currentFormValues();
-  saveSettings(settings);
-  applyBackgroundToLauncher(settings);
-  els.saveStatus.textContent = "Applied \u2713";
-  els.saveStatus.classList.add("saved");
-  setTimeout(() => {
-    els.saveStatus.textContent = "";
-    els.saveStatus.classList.remove("saved");
-  }, 2500);
-});
-
+matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", updateRowVisibility);
 els.resetBtn.addEventListener("click", () => {
   // Only reset the BACKGROUND-related fields this section owns (mode,
   // colors, matrix params, opacity, custom image) - NOT the entire
@@ -1252,12 +1206,13 @@ els.resetBtn.addEventListener("click", () => {
     matrixSpeed: DEFAULT_SETTINGS.matrixSpeed,
     matrixDensity: DEFAULT_SETTINGS.matrixDensity,
     galaxySpeed: DEFAULT_SETTINGS.galaxySpeed,
+    sceneSpeed: DEFAULT_SETTINGS.sceneSpeed,
+    sceneMotion: DEFAULT_SETTINGS.sceneMotion,
     cyberpunkSpeed: DEFAULT_SETTINGS.cyberpunkSpeed,
     teamSpiritSpeed: DEFAULT_SETTINGS.teamSpiritSpeed,
     customBackgroundImage: DEFAULT_SETTINGS.customBackgroundImage,
   };
   populateForm(resetValues);
-  updatePreview();
   applyBackgroundToLauncher(resetValues);
   saveSettings(resetValues);
 });
@@ -1641,7 +1596,10 @@ function activateTab(targetId) {
   window.LauncherNavigation?.sync(targetId);
   if (targetId === "tab-demo-analyzer") window.openDemoStudio?.();
   els.navTabs.forEach((btn) => {
-    btn.classList.toggle("active", btn.getAttribute("data-tab-target") === targetId);
+    const active = btn.getAttribute("data-tab-target") === targetId;
+    btn.classList.toggle("active", active);
+    if (active) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
   els.tabPanels.forEach((panel) => {
     panel.classList.toggle("active", panel.id === targetId);
@@ -1728,7 +1686,7 @@ els.teamComparisonToggle.addEventListener("change", saveDisplaySettings);
 els.winProbabilityToggle.addEventListener("change", saveDisplaySettings);
 
 // ---------------------------------------------------------------------------
-// On startup: load existing settings into the form + preview, load the
+// On startup: load existing settings into the form, load the
 // saved players list, load the API key configuration status, and start
 // polling the GSI connection status. Also subscribes to the live
 // "player saved" event so a save from the tracker shows up here
@@ -1754,7 +1712,6 @@ function hideStartupLoadingOverlay() {
   const settings = loadSettings();
   populateForm(settings);
   populateDisplayForm(settings);
-  updatePreview();
   applyBackgroundToLauncher(settings);
   setUiTheme(settings.uiTheme);
 
@@ -1788,16 +1745,7 @@ function hideStartupLoadingOverlay() {
     });
   }
 
-  // Optional first-launch setup: complete it or skip to the main window.
-  await window.OnboardingWizard?.checkAndShow?.();
-
-  // Keep the loading overlay visible for at least 400ms total, so it
-  // never just flickers on/off on a fast/local connection. If the
-  // onboarding wizard was shown, this has no visible effect (the wizard
-  // itself already covered the startup overlay this whole time) - it
-  // just makes sure the startup overlay is definitely removed by now.
-  const elapsed = Date.now() - startedAt;
-  await new Promise(resolve=>setTimeout(resolve,Math.max(0,400-elapsed)));
   if(window.WelcomeExperience)await window.WelcomeExperience.start(hideStartupLoadingOverlay);
   else hideStartupLoadingOverlay();
+  await window.OnboardingWizard?.checkAndShow?.();
 })();

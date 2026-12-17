@@ -37,7 +37,7 @@
     }
     const before = frames[low], after = frames[Math.min(low + 1, frames.length - 1)];
     const fraction = after.tick > before.tick ? Math.max(0, Math.min(1, (tick - before.tick) / (after.tick - before.tick))) : 0;
-    return { before, after, fraction };
+    return { before, after, fraction, index: low };
   }
   function roundScore(rounds, current, tick) {
     const ct = new Set(current.ctPlayerIds || []), t = new Set(current.tPlayerIds || []);
@@ -58,10 +58,15 @@
     return {ct:ctScore,t:tScore};
   }
   function timelineEvents(events, start, end) {
-    return events.filter(e=>['kill','grenade','bomb'].includes(e.kind) && Number.isFinite(e.tick) && e.tick>=start && e.tick<=end)
+    return events.filter(e=>['kill','grenade','bomb'].includes(e.kind) && e.action!=='ground' && Number.isFinite(e.tick) && e.tick>=start && e.tick<=end)
       .map(e=>({...e,position:100*(e.tick-start)/Math.max(1,end-start)}));
   }
-  const api = { interpolateYaw, radarPointer, pointInPolygon, calloutAt, framePair, roundScore, timelineEvents };
+  function fitRadar(width,height,bounds) {
+    const {left,right,top,bottom}=bounds || {left:0,right:1024,top:0,bottom:1024};
+    const zoom=Math.min(width/(right-left+72),height/(bottom-top+90),2.6);
+    return {zoom, panX:(width-left-right)*zoom/2, panY:(height-top-bottom)*zoom/2};
+  }
+  const api = { interpolateYaw, radarPointer, pointInPolygon, calloutAt, framePair, roundScore, timelineEvents, fitRadar };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DemoMath = api;
 })(globalThis);

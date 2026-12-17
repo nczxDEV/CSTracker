@@ -35,6 +35,8 @@ pub struct ImportedDemo {
 #[serde(rename_all = "camelCase")]
 pub struct DemoSummary {
     #[serde(default)]
+    objective_data: bool,
+    #[serde(default)]
     player_stats: Vec<serde_json::Value>,
     #[serde(default)]
     library_id: Option<String>,
@@ -48,6 +50,8 @@ pub struct DemoSummary {
 #[serde(rename_all = "camelCase")]
 pub struct RoundSummary {
     #[serde(default)]
+    mvp: Option<RoundMvp>,
+    #[serde(default)]
     ct_player_ids: Vec<String>,
     #[serde(default)]
     t_player_ids: Vec<String>,
@@ -58,6 +62,13 @@ pub struct RoundSummary {
     reason: String,
     is_knife_round: bool,
     kills: usize,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct RoundMvp {
+    id: String,
+    name: String,
+    reason: Option<i32>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -114,6 +125,8 @@ struct ReplayFrame {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ReplayPlayer {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    has_bomb: bool,
     id: String,
     name: String,
     side: String,
@@ -134,6 +147,10 @@ struct ReplayPlayer {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ReplayEvent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    site: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    position_source: Option<String>,
     tick: i32,
     kind: String,
     label: String,
@@ -154,6 +171,375 @@ fn round_index(rounds: &[RoundReplay], tick: i32) -> Option<usize> {
     rounds
         .iter()
         .position(|round| tick >= round.summary.start_tick && tick <= round.summary.end_tick)
+}
+
+fn field(ctx: &awpy::Context, ent: &awpy::Entity, name: &str) -> Option<u64> {
+    ctx.serializers()
+        .get(&ent.class_name)?
+        .resolve_field_key(name)
+}
+
+fn origin(ctx: &awpy::Context, entity: &awpy::Entity) -> Option<[f32; 3]> {
+    let axis = |suffix: &str| {
+        let body = "CBodyComponent.m_skeletonInstance.m_vecOrigin";
+        let cell = field(ctx, entity, &format!("{body}.m_cell{suffix}"))?;
+        let offset = field(ctx, entity, &format!("{body}.m_vec{suffix}"))?;
+        if !entity.fields.contains_key(&cell) || !entity.fields.contains_key(&offset) {
+            return None;
+        }
+        let index = i32::try_from(entity.get_i64(Some(cell))).ok()?;
+        let value = awpy::cell_to_world(index, entity.get_f32(Some(offset)));
+        value.is_finite().then_some(value)
+    };
+    Some([axis("X")?, axis("Y")?, axis("Z")?])
+}
+
+fn event_number(event: &awpy::GameEvent, name: &str) -> Option<i32> {
+    event.keys.iter().find(|(k, _)| k == name)?.1.parse().ok()
+}
+
+// Source legacy events encode the slot in 15 bits. Networked handles use 14
+// and a 10-bit serial. Keep the serial check when the slot has been reused.
+fn event_handle(value: i32) -> Option<u32> {
+    let raw = value as u32;
+    let index = raw & 0x7fff;
+    let serial = (raw >> 15) & 0x3ff;
+    (index <= awpy::ENTITY_HANDLE_INDEX_MASK)
+        .then_some(index | (serial << awpy::ENTITY_HANDLE_INDEX_MASK.count_ones()))
+}
+
+fn identity(ctx: &awpy::Context, controller: &awpy::Entity) -> Option<(String, String)> {
+    let id = controller
+        .get_u64(field(ctx, controller, "m_steamID"))
+        .filter(|id| *id != 0)?;
+    let name = controller.get_string(field(ctx, controller, "m_iszPlayerName"))?;
+    Some((id.to_string(), name))
+}
+
+fn actor(ctx: &awpy::Context, pawn: &awpy::Entity) -> Option<(String, String)> {
+    ["m_hController", "m_hOriginalController"]
+        .iter()
+        .find_map(|key| {
+            let handle = pawn.get_handle(field(ctx, pawn, key))?;
+            let ctrl = ctx.entities().get_by_handle(handle)?;
+            identity(ctx, ctrl)
+        })
+}
+
+fn bomb_action(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "bomb_pickup" => "pickup",
+        "bomb_dropped" => "drop",
+        "bomb_beginplant" => "start_plant",
+        "bomb_abortplant" => "interrupt_plant",
+        "bomb_planted" => "finish_plant",
+        "bomb_begindefuse" => "start_defuse",
+        "bomb_abortdefuse" => "interrupt_defuse",
+        "bomb_defused" => "defuse",
+        "bomb_exploded" => "explode",
+        _ => return None,
+    })
+}
+
+fn objective_event(
+    ctx: &awpy::Context,
+    event: &awpy::GameEvent,
+    action: &str,
+    pawn: Option<&awpy::Entity>,
+    c4: Option<&awpy::Entity>,
+) -> ReplayEvent {
+    let who = pawn.and_then(|p| actor(ctx, p));
+    let site = c4
+        .filter(|e| e.class_name.as_ref() == "CPlantedC4")
+        .and_then(|e| match e.get_u64(field(ctx, e, "m_nBombSite"))? {
+            0 => Some("A".to_string()),
+            1 => Some("B".to_string()),
+            _ => None,
+        });
+    // A player's position is not the actual plant, especially while defusing.
+    let position = c4
+        .and_then(|e| origin(ctx, e))
+        .map(|xyz| (xyz, "entity"))
+        .or_else(|| {
+            if matches!(
+                action,
+                "start_defuse" | "interrupt_defuse" | "defuse" | "explode"
+            ) {
+                return None;
+            }
+            pawn.and_then(|p| origin(ctx, p)).map(|xyz| (xyz, "player"))
+        });
+    let title = match action {
+        "pickup" => "Picked up C4",
+        "drop" => "Dropped C4",
+        "start_plant" => "Planting",
+        "interrupt_plant" => "Plant interrupted",
+        "finish_plant" => "Bomb planted",
+        "start_defuse" => "Defusing",
+        "interrupt_defuse" => "Defuse interrupted",
+        "defuse" => "Bomb defused",
+        _ => "Bomb exploded",
+    };
+    let by = who
+        .as_ref()
+        .map(|(_, n)| format!("{n} · "))
+        .unwrap_or_default();
+    let where_ = site
+        .as_ref()
+        .map(|s| format!(" · site {s}"))
+        .unwrap_or_default();
+    ReplayEvent {
+        tick: event.tick,
+        kind: "bomb".into(),
+        action: Some(action.into()),
+        label: format!("{by}{title}{where_}"),
+        actor_id: who.map(|(id, _)| id),
+        x: position.map(|(xyz, _)| xyz[0]),
+        y: position.map(|(xyz, _)| xyz[1]),
+        z: position.map(|(xyz, _)| xyz[2]),
+        position_source: position.map(|(_, source)| source.into()),
+        site,
+        ..ReplayEvent::default()
+    }
+}
+
+// On some servers the begin event is present but no abort event is emitted.
+// Only infer a cancellation when the *same* replicated entity transitions
+// from true to false. A missing field or a disappearing entity means unknown.
+struct ObjectiveAttempt {
+    entity: awpy::EntityId,
+    start_index: usize,
+    planting: bool,
+    observed: bool,
+}
+
+impl ObjectiveAttempt {
+    fn cancelled(&mut self, active: Option<bool>) -> bool {
+        let cancelled = self.observed && active == Some(false);
+        self.observed |= active == Some(true);
+        cancelled
+    }
+
+    fn interruption(&mut self, ctx: &awpy::Context, events: &[ReplayEvent]) -> Option<ReplayEvent> {
+        let entity = ctx
+            .entities()
+            .get(self.entity.index)
+            .filter(|e| e.active && e.id() == self.entity)?;
+        let property = if self.planting {
+            "m_bStartedArming"
+        } else {
+            "m_bBeingDefused"
+        };
+        let key = field(ctx, entity, property)?;
+        let active = entity
+            .fields
+            .contains_key(&key)
+            .then(|| entity.get_bool(Some(key)));
+        if !self.cancelled(active) {
+            return None;
+        }
+        let start = &events[self.start_index];
+        let (action, label) = if self.planting {
+            ("interrupt_plant", "Plant interrupted")
+        } else {
+            ("interrupt_defuse", "Defuse interrupted")
+        };
+        Some(ReplayEvent {
+            tick: ctx.tick(),
+            kind: "bomb".into(),
+            action: Some(action.into()),
+            label: label.into(),
+            actor_id: start.actor_id.clone(),
+            site: start.site.clone(),
+            ..ReplayEvent::default()
+        })
+    }
+}
+
+fn mvp_increment(
+    counts: &mut BTreeMap<String, u64>,
+    controllers: impl Iterator<Item = (String, String, u64)>,
+) -> Option<RoundMvp> {
+    let mut candidates = Vec::new();
+    for (id, name, count) in controllers {
+        let last = counts.insert(id.clone(), count);
+        if last.and_then(|n| n.checked_add(1)) == Some(count) {
+            candidates.push(RoundMvp {
+                id,
+                name,
+                reason: None,
+            });
+        }
+    }
+    if candidates.len() == 1 {
+        candidates.pop()
+    } else {
+        None
+    }
+}
+
+fn read_objectives(
+    parser: &Parser,
+    events: &[awpy::GameEvent],
+    rounds: &mut [RoundReplay],
+    tick_rate: f32,
+) -> Result<(), String> {
+    let filter = HashSet::from(["CC4", "CPlantedC4", "CCSPlayerPawn", "CCSPlayerController"]);
+    let mut by_tick: BTreeMap<i32, Vec<&awpy::GameEvent>> = BTreeMap::new();
+    for event in events {
+        if event.name == "round_mvp" || bomb_action(&event.name).is_some() {
+            by_tick.entry(event.tick).or_default().push(event);
+        }
+    }
+    let mut index = 0;
+    let mut dropped: Option<(awpy::EntityId, usize)> = None;
+    let mut attempt: Option<ObjectiveAttempt> = None;
+    let mut counts = BTreeMap::new();
+    let slack = (tick_rate * 0.25).ceil().max(1.0) as i32;
+    parser
+        .run_to_end_filtered(&filter, |ctx| {
+            let tick = ctx.tick();
+            while index < rounds.len()
+                && (tick > rounds[index].summary.end_tick.saturating_add(slack)
+                    || rounds
+                        .get(index + 1)
+                        .is_some_and(|next| tick >= next.summary.start_tick))
+            {
+                index += 1;
+                counts.clear();
+                dropped = None;
+                attempt = None;
+            }
+            let Some(round) = rounds.get_mut(index) else {
+                return;
+            };
+            let end = round.summary.end_tick;
+            if tick < round.summary.start_tick {
+                return;
+            }
+            // FACEIT demos often omit round_mvp. Read the actual change in award
+            // counters around the win tick, never guess from kills or team score.
+            if tick >= end.saturating_sub(slack) && round.summary.mvp.is_none() {
+                let controllers = ctx.entities().iter().filter_map(|(_, ctrl)| {
+                    if ctrl.class_name.as_ref() != "CCSPlayerController" {
+                        return None;
+                    }
+                    let count = ctrl.get_u64(field(ctx, ctrl, "m_iMVPs"))?;
+                    let (id, name) = identity(ctx, ctrl)?;
+                    Some((id, name, count))
+                });
+                round.summary.mvp = mvp_increment(&mut counts, controllers);
+            }
+            let planted = || {
+                ctx.entities()
+                    .iter()
+                    .map(|(_, e)| e)
+                    .find(|e| e.active && e.class_name.as_ref() == "CPlantedC4")
+            };
+            for event in by_tick.get(&tick).into_iter().flatten() {
+                let pawn = event_number(event, "userid_pawn")
+                    .and_then(event_handle)
+                    .and_then(|h| ctx.entities().get_by_handle(h))
+                    .filter(|e| e.class_name.as_ref() == "CCSPlayerPawn");
+                if event.name == "round_mvp" && tick >= end.saturating_sub(slack) {
+                    if let Some((id, name)) = pawn.and_then(|p| actor(ctx, p)) {
+                        round.summary.mvp = Some(RoundMvp {
+                            id,
+                            name,
+                            reason: event_number(event, "reason"),
+                        });
+                    }
+                }
+                let Some(action) = bomb_action(&event.name) else {
+                    continue;
+                };
+                if tick > end {
+                    continue;
+                }
+                let c4 = match action {
+                    "drop" => event_number(event, "entindex")
+                        .and_then(|i| ctx.entities().get(i))
+                        .filter(|e| e.class_name.as_ref() == "CC4" && e.active),
+                    "pickup" | "start_plant" | "interrupt_plant" => None,
+                    _ => planted(),
+                };
+                dropped = c4
+                    .filter(|_| action == "drop")
+                    .map(|e| (e.id(), round.events.len()));
+                attempt = match action {
+                    "start_plant" => ctx
+                        .entities()
+                        .iter()
+                        .map(|(_, e)| e)
+                        .find(|e| e.active && e.class_name.as_ref() == "CC4"),
+                    "start_defuse" => c4,
+                    _ => None,
+                }
+                .map(|e| ObjectiveAttempt {
+                    entity: e.id(),
+                    start_index: round.events.len(),
+                    planting: action == "start_plant",
+                    observed: false,
+                });
+                round
+                    .events
+                    .push(objective_event(ctx, event, action, pawn, c4));
+            }
+            if tick > end {
+                return;
+            }
+            if tick < end {
+                if let Some(cancelled) = attempt
+                    .as_mut()
+                    .and_then(|a| a.interruption(ctx, &round.events))
+                {
+                    round.events.push(cancelled);
+                    attempt = None;
+                }
+            }
+            // Track the landing point, not just the thrower's position. Retain one
+            // last movement per drop to avoid flooding the event list.
+            if let Some((id, drop_index)) = dropped {
+                let Some(c4) = ctx
+                    .entities()
+                    .get(id.index)
+                    .filter(|e| e.active && e.id() == id)
+                else {
+                    dropped = None;
+                    return;
+                };
+                if c4
+                    .get_handle(field(ctx, c4, "m_hOwnerEntity"))
+                    .and_then(|h| ctx.entities().get_by_handle(h))
+                    .is_some()
+                {
+                    dropped = None;
+                    return;
+                }
+                let Some([x, y, z]) = origin(ctx, c4) else {
+                    return;
+                };
+                let last = round.events.last().unwrap();
+                if (last.x, last.y, last.z) == (Some(x), Some(y), Some(z)) {
+                    return;
+                }
+                if round.events.len() > drop_index + 1 {
+                    round.events.pop();
+                }
+                round.events.push(ReplayEvent {
+                    tick,
+                    kind: "bomb".into(),
+                    action: Some("ground".into()),
+                    label: "C4 on ground".into(),
+                    x: Some(x),
+                    y: Some(y),
+                    z: Some(z),
+                    position_source: Some("entity".into()),
+                    ..ReplayEvent::default()
+                });
+            }
+        })
+        .map_err(|e| format!("Could not read round objectives: {e}"))
 }
 
 #[cfg(test)]
@@ -191,6 +577,7 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
             previous_end = round.end_tick.saturating_add(1);
             RoundReplay {
                 summary: RoundSummary {
+                    mvp: None,
                     ct_player_ids: Vec::new(),
                     t_player_ids: Vec::new(),
                     number: round.round_num,
@@ -236,34 +623,13 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
                 action: Some(kill.weapon),
                 is_trade: kill.is_trade,
                 victim_traded: kill.victim_traded,
-            });
-        }
-    }
-    for bomb in parser
-        .bomb()
-        .map_err(|e| format!("Could not read bomb events: {e}"))?
-    {
-        if let Some(index) = round_index(&rounds, bomb.tick) {
-            rounds[index].events.push(ReplayEvent {
-                tick: bomb.tick,
-                kind: "bomb".to_string(),
-                label: format!(
-                    "{} · {}{}",
-                    bomb.name.as_deref().unwrap_or("Bomb"),
-                    bomb.event.replace('_', " "),
-                    bomb.bombsite
-                        .map(|site| format!(" · site {site}"))
-                        .unwrap_or_default()
-                ),
-                x: bomb.x,
-                y: bomb.y,
-                z: bomb.z,
-                actor_id: bomb.steamid.map(|id| id.to_string()),
-                action: Some(bomb.event),
                 ..ReplayEvent::default()
             });
         }
     }
+    progress("Tracking C4 positions and round MVPs…");
+    let events = parser.events_shared().map_err(|e| format!("Could not read events: {e}"))?;
+    read_objectives(&parser, &events, &mut rounds, tick_rate)?;
 
     progress("Reading grenade trajectories, smoke and fire…");
     let mut tracks: BTreeMap<(i32, u32), GrenadeTrack> = BTreeMap::new();
@@ -295,7 +661,6 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
         });
     }
     let shots = parser.shots().map_err(|e| format!("Could not read weapon events: {e}"))?;
-    let events = parser.events(None).map_err(|e| format!("Could not read throw events: {e}"))?;
     let key = |e: &awpy::demo::GameEvent, field: &str| e.keys.iter().find(|(k,_)| k == field).map(|(_,v)| v.clone());
     let mut identities = BTreeMap::new();
     for event in events.iter().filter(|e| e.name == "weapon_fire") {
@@ -411,6 +776,7 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
             .map(|id| id.to_string())
             .unwrap_or_else(|| format!("bot:{}", player.name.as_deref().unwrap_or("unknown")));
         frames.entry(player.tick).or_default().push(ReplayPlayer {
+            has_bomb: player.has_bomb && player.health > 0,
             id,
             name: player.name.unwrap_or_else(|| "Unknown".to_string()),
             side: player.side.unwrap_or("unknown").to_string(),
@@ -461,6 +827,7 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
             value
         }).collect();
     let summary = DemoSummary {
+        objective_data: true,
         player_stats,
         library_id: None,
         file_name: path
@@ -520,6 +887,8 @@ fn import_demo_on_worker(app: AppHandle) -> Result<Option<DemoSummary>, String> 
     {
         return Err("Choose a .dem file.".to_string());
     }
+    let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+    let _ = app.emit("demo-import-selected", name.as_ref());
     let root = library::root(&app)?;
     let imported = if let Some(cached) = library::find_cached(&root, &path)? {
         let _ = app.emit("demo-import-progress", "Opening cached replay…");
@@ -541,15 +910,23 @@ fn import_demo_on_worker(app: AppHandle) -> Result<Option<DemoSummary>, String> 
 #[tauri::command]
 pub async fn open_demo_analyzer(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("demo-analyzer") {
-        window.show().map_err(|e| e.to_string())?;
+        if !window.is_visible().map_err(|e| e.to_string())? {
+            return Ok(());
+        }
         return window.set_focus().map_err(|e| e.to_string());
     }
+    create_demo_studio(&app, "demo-analyzer.html")
+}
+
+fn create_demo_studio(app: &AppHandle, url: &str) -> Result<(), String> {
     tauri::WebviewWindowBuilder::new(
-        &app,
+        app,
         "demo-analyzer",
-        tauri::WebviewUrl::App("demo-analyzer.html".into()),
+        tauri::WebviewUrl::App(url.into()),
     )
     .title("CS Tracker · Demo Studio")
+    .background_color(tauri::webview::Color(13, 13, 17, 255))
+    .visible(false)
     .inner_size(1440.0, 940.0)
     .min_inner_size(960.0, 680.0)
     .resizable(true)
@@ -563,13 +940,13 @@ pub async fn open_demo_analyzer(app: AppHandle) -> Result<(), String> {
 pub async fn open_player_hq_demo(app: AppHandle, id: String, round: Option<i32>) -> Result<(), String> {
     library::open_past_demo(app.clone(), id.clone()).await?;
     if let Some(window) = app.get_webview_window("demo-analyzer") {
-        window.show().map_err(|e| e.to_string())?;
-        window.set_focus().map_err(|e| e.to_string())?;
+        if window.is_visible().map_err(|e| e.to_string())? {
+            window.set_focus().map_err(|e| e.to_string())?;
+        }
         window.emit("player-hq-open-demo", serde_json::json!({"id":id,"round":round})).map_err(|e| e.to_string())?;
     } else {
         let url = round.map(|r|format!("demo-analyzer.html?hq=1&round={r}")).unwrap_or("demo-analyzer.html?hq=1".into());
-        tauri::WebviewWindowBuilder::new(&app, "demo-analyzer", tauri::WebviewUrl::App(url.into()))
-            .title("CS Tracker · Demo Studio").inner_size(1440.0,940.0).min_inner_size(960.0,680.0).build().map_err(|e|e.to_string())?;
+        create_demo_studio(&app, &url)?;
     }
     Ok(())
 }
@@ -619,6 +996,7 @@ fn restore_dead_player_names(round: &mut RoundReplay) {
             if round.events.iter().any(|e| e.kind == "kill" && e.tick <= frame.tick && e.target_id.as_ref() == Some(id)) {
                 let mut dead = previous.clone();
                 dead.health = 0;
+                dead.has_bomb = false;
                 dead.active_weapon.clear(); dead.inventory.clear();
                 frame.players.push(dead);
             }
@@ -634,8 +1012,46 @@ mod tests {
     fn old_round_summaries_allow_missing_score_rosters() {
         let old = r#"{"number":1,"startTick":0,"endTick":100,"winnerSide":"terrorist","reason":"bomb","isKnifeRound":false,"kills":2}"#;
         let summary: RoundSummary = serde_json::from_str(old).unwrap();
+        assert!(summary.mvp.is_none());
         assert!(summary.ct_player_ids.is_empty());
         assert!(summary.t_player_ids.is_empty());
+    }
+
+    #[test]
+    fn mvp_requires_one_real_counter_increment() {
+        let mut counts = BTreeMap::new();
+        let mut observe = |a, b| {
+            mvp_increment(&mut counts, [
+                ("76561199000000001".into(), "Same".into(), a),
+                ("76561199000000002".into(), "Same".into(), b),
+            ].into_iter())
+        };
+        assert!(observe(0, 3).is_none());
+        assert!(observe(0, 3).is_none());
+        assert_eq!(observe(1, 3).unwrap().id, "76561199000000001");
+        assert!(observe(2, 4).is_none());
+        assert!(observe(0, 0).is_none());
+        assert!(observe(0, 2).is_none());
+    }
+
+    #[test]
+    fn missing_entity_flags_do_not_cancel_an_attempt() {
+        let mut attempt = ObjectiveAttempt {
+            entity: awpy::EntityId::new(1, 2),
+            start_index: 0,
+            planting: true,
+            observed: false,
+        };
+        assert!(!attempt.cancelled(Some(false)));
+        assert!(!attempt.cancelled(Some(true)));
+        assert!(!attempt.cancelled(None));
+        assert!(attempt.cancelled(Some(false)));
+    }
+
+    #[test]
+    fn serials_survive_conversion_of_signed_event_handles() {
+        assert_eq!(event_handle(-1), None);
+        assert_eq!(event_handle(-1303445398), Some(2588778));
     }
 
 
@@ -697,6 +1113,26 @@ mod tests {
         );
         assert!(!demo.summary.rounds.is_empty());
         assert!(!demo.summary.player_stats.is_empty());
+        assert!(demo.summary.objective_data);
+        let mut plants = 0;
+        let mut mvps = 0;
+        for round in &demo.rounds {
+            if let Some(mvp) = &round.summary.mvp {
+                assert!(round.frames.iter().any(|f| f.players.iter().any(|p| p.id == mvp.id)));
+                mvps += 1;
+            }
+            for event in round.events.iter().filter(|e| e.kind == "bomb") {
+                assert!(event.tick >= round.summary.start_tick && event.tick <= round.summary.end_tick);
+                if event.position_source.as_deref() == Some("entity") {
+                    assert!([event.x, event.y, event.z].iter().all(|v| v.is_some_and(f32::is_finite)));
+                    if event.action.as_deref() == Some("finish_plant") {
+                        assert!(matches!(event.site.as_deref(), Some("A" | "B")));
+                        plants += 1;
+                    }
+                }
+            }
+        }
+        println!("round MVPs={mvps}, exact plants={plants}");
         for player in &demo.summary.player_stats {
             assert!(player["steamid"].is_string(), "Steam IDs must retain full precision");
             assert!(player["rounds_played"].as_i64().unwrap() > 0);

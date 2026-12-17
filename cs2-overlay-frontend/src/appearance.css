@@ -1,0 +1,246 @@
+/* One background layer below each window. Keep the replay map and dialogs readable. */
+:root {
+  --scene-base: #131622;
+  --scene-accent: #a4c2ff;
+  --scene-secondary: #8096ef;
+  --scene-title: TrackerModern, "Segoe UI", sans-serif;
+  --panel-opacity: .92;
+  --dm-opacity: var(--panel-opacity);
+  --surface-alpha: max(.45, var(--panel-opacity));
+}
+[data-background=galaxy-live] {
+  --scene-base: #16132e; --scene-accent: #c2aeff; --scene-secondary: #849bff;
+}
+[data-background=sakura] {
+  --scene-base: #271828; --scene-accent: #ffb6d2; --scene-secondary: #e692ba;
+  --scene-title: Georgia, serif;
+}
+[data-background=garden] {
+  --scene-base: #142531; --scene-accent: #ffcc93; --scene-secondary: #f58370;
+  --scene-title: Georgia, serif;
+}
+[data-background=aurora] {
+  --scene-base: #0b1c34; --scene-accent: #7eedff; --scene-secondary: #a499ff;
+}
+[data-background=mountains] {
+  --scene-base: #1b2537; --scene-accent: #c7dafa; --scene-secondary: #f6a58f;
+  --scene-title: "Segoe UI", sans-serif;
+}
+[data-background=lanterns] {
+  --scene-base: #2a1c2a; --scene-accent: #ffd28b; --scene-secondary: #ff985e;
+  --scene-title: Georgia, serif;
+}
+[data-background=rain], [data-background=cyberpunk], [data-background=matrix], [data-background=teamspirit] {
+  --scene-title: TrackerMono, Consolas, monospace;
+}
+[data-background=rain] { --scene-base:#111931; --scene-accent:#77dfff; --scene-secondary:#fd86bf }
+[data-background=cyberpunk] { --scene-base:#1c0c2e; --scene-accent:#ff89db; --scene-secondary:#75e3ff }
+[data-background=teamspirit] { --scene-base:#151619; --scene-accent:#fff; --scene-secondary:#afb4c2 }
+[data-background=matrix] {
+  --scene-base:color-mix(in srgb,var(--matrix-color) 7%,#080d10);
+  --scene-accent:color-mix(in srgb,var(--matrix-color) 52%,white);
+  --scene-secondary:var(--scene-accent);
+}
+[data-background=solid] {
+  --scene-base:color-mix(in srgb,var(--scene-color) 13%,#0e111a);
+  --scene-accent:color-mix(in srgb,var(--scene-color) 25%,white);
+  --scene-secondary:var(--scene-accent);
+}
+[data-background=gradient] {
+  --scene-base:color-mix(in srgb,var(--scene-start) 15%,#0e111a);
+  --scene-accent:color-mix(in srgb,var(--scene-end) 28%,white);
+  --scene-secondary:color-mix(in srgb,var(--scene-start) 35%,white);
+}
+body { isolation: isolate; min-height: 100vh }
+.app-scene, .app-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1;
+}
+.app-scene, #matrix-canvas, #dm-background { display: none; z-index: -2 }
+#close-scene {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: #101520ef;
+  border-color: #ffffff35;
+  color: #fff;
+  padding: 11px 16px;
+  z-index: 20;
+}
+.scene-only #launcher { visibility: hidden }
+.scene-only .app-backdrop { opacity: 0 }
+:is([data-background=solid],[data-background=gradient],[data-background=custom]) .scene-only .app-backdrop { opacity: 1 }
+#launcher { position: relative; z-index: 0 }
+#tab-appearance .control-row :is(input, select) { min-width: 0; accent-color: var(--accent-blue) }
+#tab-appearance .launcher-section h2 { color: #a4b3c9 }
+#tab-appearance .hint, #tab-appearance .range-value { color: #9daec4 }
+#tab-appearance #font-heading {
+  margin: 18px 0 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #bdc9dc;
+}
+#font-styles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(78px,1fr));
+  gap: 7px;
+  margin-bottom: 16px;
+}
+#font-styles button {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #0c111b88;
+  border: 1px solid #ffffff20;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #adbbd1;
+  cursor: pointer;
+}
+#font-styles b { font-size: 21px; line-height: 1.2; color: #edf2ff }
+#font-styles button:hover { border-color: #97b6ff88 }
+#font-styles button[aria-pressed=true] {
+  background: #4c8dff21;
+  border-color: #669dff;
+  color: #c2dbff;
+}
+#font-styles [data-style=theme] b { font-family: var(--scene-title); color:var(--scene-accent) }
+#font-styles [data-style=default] b { font-family: Inter, "Segoe UI", sans-serif }
+#font-styles [data-style=modern] b { font-family: TrackerModern, sans-serif }
+#font-styles [data-style=minimal] b { font-family: "Segoe UI", sans-serif; font-weight: 400 }
+#font-styles [data-style=tactical] b { font-family: TrackerMono, monospace }
+
+/* The new backgrounds have a full-window canvas, with opacity applied to cards.
+   Preserve the default skin and the custom colors on individual metric tiles. */
+.themed {
+  --scene-panel: color-mix(in srgb, var(--scene-base) calc(100% * var(--surface-alpha)), transparent);
+  --scene-edge: color-mix(in srgb, var(--scene-accent) 20%, transparent);
+  --scene-wash: color-mix(in srgb, var(--scene-accent) 7%, transparent);
+}
+.themed .launcher-body {
+  --accent-blue: var(--scene-accent);
+  --accent-blue-dim: var(--scene-edge);
+  --glass-accent: var(--scene-accent);
+  --glass-border: var(--scene-edge);
+}
+.themed #launcher .launcher-header, .themed #launcher-nav.command-nav {
+  background: linear-gradient(110deg,var(--scene-wash),transparent), var(--scene-panel);
+  border-color: var(--scene-edge);
+}
+.themed #launcher-nav .command-menu-pages, .themed #quick-search { background:var(--scene-base) }
+.themed #launcher-nav .command-menu-pages [aria-current=page],
+.themed #font-styles button[aria-pressed=true],
+.themed #ui-theme-toggle .active {
+  background: var(--scene-edge);
+  border-color: var(--scene-accent);
+  color: #fff;
+}
+.themed #launcher .primary-btn {
+  background:linear-gradient(115deg,var(--scene-accent),color-mix(in srgb,var(--scene-secondary) 70%,white));
+  color:#0a0c14;
+  box-shadow:0 4px 16px var(--scene-wash);
+}
+.themed #tab-appearance select { background:color-mix(in srgb,var(--scene-base) 70%,black); color:white }
+:root.themed .launcher-body:not(.theme-glass) .launcher-section,
+:root.themed #player-hq :is(.hq-section,.hq-disclosure) {
+  background: linear-gradient(150deg,var(--scene-wash),transparent), var(--scene-panel);
+  border-color:var(--scene-edge);
+}
+:root.themed .launcher-body.theme-glass .launcher-section {
+  background: color-mix(in srgb, var(--scene-panel) 78%, transparent) !important;
+}
+:root.themed .studio-window {
+  --studio-surface: color-mix(in srgb, var(--scene-panel) 78%, #18151f);
+  --studio-highlight: color-mix(in srgb, var(--scene-accent) 64%, #cbabff);
+  --muted: #c4c6d6;
+}
+:root.themed .studio-window :is(.studio-header,.past-demo-card,.coach-entry,#demo-inspector) {
+  background: var(--studio-surface);
+}
+:root.themed .studio-window :is(.eyebrow,.past-map,#demo-import-status) { color:var(--studio-highlight) }
+:root.themed .studio-window :is(.primary,.play) {
+  background:linear-gradient(115deg,#6a44ca,color-mix(in srgb,var(--scene-secondary) 32%,#6432c2));
+}
+:root.themed #demo-workspace .arena {
+  border-color:var(--scene-edge);
+  background: radial-gradient(ellipse at center, rgb(41 36 57 / var(--surface-alpha)), color-mix(in srgb,var(--scene-panel) 78%, transparent) 80%);
+}
+:root.themed #demo-workspace .transport {
+  background: rgb(13 13 17 / max(.68, var(--panel-opacity)));
+}
+:root.themed .match-window { --mv-card:var(--scene-panel); --mv-line:var(--scene-edge); --mv-accent:var(--scene-accent) }
+.studio-window.theme-glass :is(.studio-header,.past-demo-card,.coach-entry,#demo-inspector),
+.match-window.theme-glass :is(.mv-hero,.mv-award,.mv-review),
+.theme-glass :is(.session-hero,#session-history) {
+  backdrop-filter: blur(16px) saturate(130%);
+  border-color: #ffffff20;
+  box-shadow: inset 0 1px #ffffff0f, 0 12px 32px #04081233;
+}
+.studio-window.theme-glass :is(.past-demo-card,.coach-entry,#demo-inspector),
+.match-window.theme-glass :is(.mv-hero,.mv-award,.mv-review) { border-radius: 16px }
+.studio-window.theme-glass :is(button:not(.player-card,.timeline-event-marker,.demo-event-button),select) { border-radius: 11px }
+.studio-window.theme-glass #demo-workspace .arena { border-radius: 22px; border-color: #ffffff24 }
+.studio-window.theme-glass .player-card-row .player-card { border-radius: 9px }
+.studio-window .past-demo-card:hover, .studio-window .coach-entry:hover { border-color: #9875e5 }
+
+/* Separate family names keep Default's existing font matching unchanged. */
+@font-face {
+  font-family: TrackerModern;
+  src: url("assets/fonts/manrope.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: TrackerMono;
+  src: url("assets/fonts/jetbrainsmono.woff2") format("woff2");
+  font-weight: 500 800;
+  font-display: swap;
+}
+[data-font=theme] { --type: "Segoe UI", sans-serif; --heading: var(--scene-title) }
+[data-font=theme]:is([data-background=galaxy-live],[data-background=aurora]) { --type: TrackerModern, "Segoe UI", sans-serif }
+[data-font=modern] { --type: TrackerModern, "Segoe UI", sans-serif; --heading: var(--type) }
+[data-font=minimal] { --type: "Segoe UI", Arial, sans-serif; --heading: var(--type) }
+[data-font=tactical] { --type: "Segoe UI", sans-serif; --heading: TrackerMono, Consolas, monospace }
+:root[data-font]:not([data-font=default]) {
+  --font-display: var(--heading);
+  --font-body: var(--type);
+  --font-mono: TrackerMono, Consolas, monospace;
+}
+:root[data-font]:not([data-font=default]) :is(body,#player-hq,button,input,select,textarea,.killfeed .demo-event-button) {
+  font-family: var(--type);
+}
+:root[data-font]:not([data-font=default]) #launcher-nav { --menu-font: var(--type) }
+:root[data-font]:not([data-font=default]) :is(h1,h2,h3,.studio-header strong,.session-stat strong,.mv-rating,.hq-value,.name,#demo-map-name,.launcher-hdr-title) {
+  font-family: var(--heading);
+}
+[data-font=minimal] :is(#player-hq h1,h2,.studio-header strong,.session-stat strong,.name,.launcher-hdr-title) {
+  letter-spacing: -.015em;
+  font-weight: 550;
+}
+[data-font=tactical] :is(.population,.ping,.session-row,.player-line,#demo-match-score,.mv table) {
+  font-family: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
+[data-text-size=large] :is(#launcher,.app,.match-window .wrap) { zoom: 1.14 }
+[data-text-size=large] #launcher { height: calc(100vh / 1.14) }
+[data-text-size=large] :is(.studio-header,.studio-window main,.studio-dialog,#studio-settings,#details,#quick-search) {
+  font-size-adjust: .60;
+}
+[data-text-size=large] .studio-window :is(.studio-header,.match-heading,.map-tools,.transport-row) {
+  height: auto;
+  min-height: 42px;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+[data-text-size=large] .studio-window :is(.studio-header,.map-tools) { padding-block: 6px }
+[data-text-size=large] .studio-window :is(.player-line,#demo-time-label,.map-tools) { font-size: 12px }
+@media (max-width: 1050px) {
+  [data-text-size=large] #tab-appearance.active { column-count: 1 }
+  [data-text-size=large] .header-actions { flex-wrap: wrap }
+}

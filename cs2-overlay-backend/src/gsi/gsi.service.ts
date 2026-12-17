@@ -3,6 +3,7 @@ import { GsiRosterPlayer, GsiState, GsiStateOrDisconnected } from './models/gsi-
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { MatchContextService } from '../match-context/match-context.service';
 import { DiscordAlertsService } from '../discord/discord-alerts.service';
+import { DmSessions } from './dm-sessions.service';
 
 /** If the last GSI packet is older than this many ms, we consider it "disconnected". */
 const STALE_THRESHOLD_MS = 15_000;
@@ -50,6 +51,7 @@ export class GsiService {
     private readonly matchHistoryService: MatchHistoryService,
     private readonly matchContext: MatchContextService,
     private readonly discordAlerts: DiscordAlertsService,
+    private readonly sessions: DmSessions,
   ) {}
 
   /** Processes and sanitizes the raw GSI payload. */
@@ -119,10 +121,19 @@ export class GsiService {
       roster,
     };
 
+    // Never use a spectated player's counters for a personal practice session.
+    let practice = mapBlock.mode === 'deathmatch';
+    try {
+      practice = this.sessions.ingest(this.latestState, payload?.provider?.steamid,
+        playerState.round_killhs, playerBlock?.activity) || practice;
+    } catch {
+      this.logger.warn('Could not update local DM session.');
+    }
+
     // "My Match History" - record exactly one snapshot per finished match
     // (rising edge into "gameover", see `isMatchJustFinished` above), using
     // ONLY the local player's own stats (never other players' data).
-    if (isMatchJustFinished && playerBlock) {
+    if (isMatchJustFinished && playerBlock && !practice) {
       const ctScore = mapBlock.team_ct?.score ?? null;
       const tScore = mapBlock.team_t?.score ?? null;
       const recordedEntry = this.matchHistoryService.record({

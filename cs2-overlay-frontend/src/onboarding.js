@@ -166,6 +166,13 @@
       window.activateTab?.("tab-overview");
       return true;
     }
+    // The account check already retries while the local backend starts.
+    const account = window.CSTrackerAccountStatus ?? await window.CSTrackerAccountReady;
+    if (account?.steam?.providerUserId || account?.faceit?.providerUserId) {
+      hide();
+      return true;
+    }
+    if (onbEls.overlay) onbEls.overlay.hidden = false;
     // Allow Skip setup to complete immediately even while the backend starts.
     const completion = new Promise(resolve => { resolveCompletion = resolve; });
     const checkStatus = async () => {

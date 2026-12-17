@@ -27,10 +27,27 @@
   let previousFrameTime = 0;
   let loadingRound = 0;
   let lastRosterFrame = -1;
-  let zoom = 1, panX = 0, panY = 0;
+  let zoom = 1, panX = 0, panY = 0, fitted = true;
+  function fitRadar() {
+    const floor = lowerLevel ? lowerRadar : radar;
+    ({zoom,panX,panY} = DemoMath.fitRadar(ui.canvas.width,ui.canvas.height,floor?.bounds));
+    fitted = true;
+  }
+  function resizeRadar() {
+    const {clientWidth:w,clientHeight:h} = ui.canvas;
+    if (!w || !h) return;
+    const width=Math.round(1024*w/h);
+    if (!fitted) panX+=(width-ui.canvas.width)*zoom/2;
+    ui.canvas.width = width;
+    ui.canvas.height = 1024;
+    if (fitted) fitRadar();
+    draw();
+  }
+  new ResizeObserver(resizeRadar).observe(ui.canvas);
   let dragging = null, moved = false;
   let callouts = [], calloutRequest = 0, lastFeedKey = "";
   let eventPlayers = new Map();
+  let beginImportLoading;
   const calloutTip = $("demo-callout");
   const feedSizes = ["small", "medium", "large"];
   let feedSize = 0;
@@ -75,7 +92,7 @@
     return new Promise((resolve) => {
       if (!/^[a-z0-9_]+$/.test(mapName)) return resolve(null);
       const image = new Image();
-      image.onload = () => resolve(image);
+      image.onload = () => resolve(DemoRadar.prepare(image));
       image.onerror = () => resolve(null);
       image.src = `assets/demo-radars/radars/${mapName}${lower ? "_lower" : ""}.png`;
     });
@@ -160,6 +177,7 @@
       localStorage.setItem(momentKey,JSON.stringify(rows));renderBookmarks();$("demo-review-status").textContent="Moment saved locally. Add a note under Saved moments.";
     }catch(e){$("demo-review-status").textContent=e.message;}
   });
+  const eventLabel = e => DemoObjective.bombLabel(e, eventPlayers.get(e.actorId)?.name);
   function renderTimelineEvents() {
     const lanes = {kill:$("timeline-kills"),grenade:$("timeline-utility"),bomb:$("timeline-bomb")};
     Object.values(lanes).forEach(lane=>lane.replaceChildren());
@@ -168,7 +186,8 @@
       const button = textElement("button", "", "timeline-event-marker " + event.kind);
       button.type = "button";
       button.style.left = event.position + "%";
-      const label = `${formatTime((event.tick-round.summary.startTick)/summary.tickRate)} · ${event.label}`;
+      const label = `${formatTime((event.tick-round.summary.startTick)/summary.tickRate)} · ${eventLabel(event)}`;
+      if (event.action === "finish_plant") button.classList.add("plant");
       button.setAttribute("aria-label", label);
       const show = () => {tip.textContent=label;tip.hidden=false;};
       button.addEventListener("pointerenter",show);button.addEventListener("focus",show);
@@ -180,7 +199,8 @@
   function renderInspectorEvents() {
     const list = $("demo-all-events"); list.replaceChildren();
     for (const event of round.events) {
-      const button = textElement("button", `${formatTime((event.tick-round.summary.startTick)/summary.tickRate)} · ${event.label}`, "inspector-event");
+      if (event.action === "ground") continue;
+      const button = textElement("button", `${formatTime((event.tick-round.summary.startTick)/summary.tickRate)} · ${eventLabel(event)}`, "inspector-event");
       button.type = "button";
       button.addEventListener("click", () => seekTo(event.tick));
       list.append(button);
@@ -222,66 +242,122 @@
     });
   }
   function sideClass(side) { return side === "counter-terrorist" ? "ct" : "t"; }
-  function drawGrid() {
-    ctx.fillStyle = "#101923";
-    ctx.fillRect(0, 0, ui.canvas.width, ui.canvas.height);
-    ctx.strokeStyle = "rgba(139, 163, 190, .13)";
-    ctx.lineWidth = 1;
-    for (let position = 0; position <= ui.canvas.width; position += ui.canvas.width / 8) {
-      ctx.beginPath(); ctx.moveTo(position, 0); ctx.lineTo(position, ui.canvas.height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, position); ctx.lineTo(ui.canvas.width, position); ctx.stroke();
-    }
+  let lastCarrier = null, dismissed = false, autoPlant = null;
+  const onFloor = p => lowerThreshold() == null || !Number.isFinite(p.z) || (p.z < lowerThreshold()) === lowerLevel;
+  function setFloor(lower) {
+    lowerLevel = !!lowerRadar && lower;
+    if (fitted) fitRadar();
+    ui.layerButton.textContent = lowerLevel ? "Show upper level" : "Show lower level";
   }
+  function objectiveAt(players) {
+    return DemoObjective.atTick(round.events, currentTick, players, findFramePair(currentTick)?.before.tick, round.summary);
+  }
+  function objectiveUi(bomb) {
+    const button = $("demo-objective");
+    button.hidden = !bomb.phase;
+    if (!bomb.phase) return;
+    const player = eventPlayers.get(bomb.carrierId || bomb.actorId);
+    const floor = bomb.position && !onFloor(bomb.position) ? (lowerLevel ? "Upper" : "Lower") : "";
+    const label = [
+      bomb.phase === "Carried" && player ? "" : bomb.phase,
+      bomb.site && "Site " + bomb.site,
+      player && (bomb.carrierId || bomb.phase === "Defusing") && player.name,
+      bomb.approximate && "Approx.", floor
+    ].filter(Boolean).join(" · ");
+    if ($("objective-label").textContent !== label) $("objective-label").textContent = label;
+    button.dataset.state = bomb.phase;
+    button.disabled = !bomb.position || !mapData?.[summary.mapName];
+    button.title = button.disabled ? "Position not recorded" :
+      (bomb.approximate ? "Approximate player position. " : "") + "Centre on C4 · " + label;
+  }
+  $("demo-objective").onclick = () => {
+    if (!round || ui.timeline.disabled) return;
+    const bomb = objectiveAt(visiblePlayers()), p = bomb.position;
+    if (!p) return;
+    const q = mapPoint(p.x,p.y);
+    if (!q) return;
+    if (Number.isFinite(p.z) && lowerThreshold()!=null) setFloor(p.z < lowerThreshold());
+    fitted=false;
+    zoom = Math.max(zoom, 2.8);
+    panX = (ui.canvas.width/2-q.x)*zoom;
+    panY = (ui.canvas.height/2-q.y)*zoom;
+    draw();
+  };
+  function renderResult() {
+    const banner = $("round-result");
+    const result = DemoObjective.result(round.summary,round.events,currentTick);
+    if (!result) dismissed = false;
+    if (!result || dismissed) {banner.hidden = true; return;}
+    if (!banner.hidden) return;
+    banner.dataset.side = result.side;
+    $("result-title").textContent = result.title;
+    $("result-reason").textContent = result.reason;
+    $("result-award").hidden = !result.mvp;
+    if (result.mvp) {
+      $("result-name").textContent = eventPlayers.get(result.mvp.id)?.name || result.mvp.name;
+      $("result-bonus").textContent = result.award ? " · " + result.award : "";
+    }
+    banner.hidden = false;
+  }
+  $("result-close").onclick = () => {dismissed = true; $("round-result").hidden = true;};
+  $("demo-review-toggle").onclick = () => {
+    const panel = $("demo-review-bar");
+    panel.hidden = !panel.hidden;
+    $("demo-review-toggle").setAttribute("aria-expanded",String(!panel.hidden));
+  };
+  $("demo-next-round").onclick = () => {
+    if (!round || ui.timeline.disabled) return;
+    const next = summary.rounds.find(item=>item.number>round.summary.number);
+    if (next) loadRound(next.number);
+  };
   function draw() {
-    if (!ctx) return;
+    if (!ctx || !round) return;
     renderEvents();
+    renderResult();
+    const players = visiblePlayers(), bomb = objectiveAt(players);
+    if (bomb.carrierId !== lastCarrier) {
+      lastCarrier = bomb.carrierId;
+      renderPlayers();
+    }
+    // A plant can be on the other floor. Reveal it once, respecting manual changes thereafter.
+    if (bomb.plantTick !== autoPlant) {
+      autoPlant = bomb.plantTick;
+      if (autoPlant != null && bomb.position) {
+        if (!onFloor(bomb.position)) setFloor(!lowerLevel);
+        const q=mapPoint(bomb.position.x,bomb.position.y);
+        if (q && (Math.abs((q.x-ui.canvas.width/2)*zoom+panX)>ui.canvas.width/2-70 ||
+                  Math.abs((q.y-ui.canvas.height/2)*zoom+panY)>ui.canvas.height/2-70)) fitRadar();
+      }
+    }
+    objectiveUi(bomb);
     const image = lowerLevel ? lowerRadar : radar;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#151517"; ctx.fillRect(0, 0, ui.canvas.width, ui.canvas.height);
+    ctx.fillStyle = "#15151d"; ctx.fillRect(0, 0, ui.canvas.width, ui.canvas.height);
     ctx.save();
     ctx.translate(ui.canvas.width / 2 + panX, ui.canvas.height / 2 + panY);
     ctx.scale(zoom, zoom); ctx.translate(-ui.canvas.width / 2, -ui.canvas.height / 2);
-    if (image) { ctx.filter = "grayscale(1) brightness(.65)"; ctx.drawImage(image, 0, 0, ui.canvas.width, ui.canvas.height); ctx.filter = "none"; }
-    else drawGrid();
-    if (!round || !mapData?.[summary?.mapName]) { ctx.restore(); return; }
+    if (layerEnabled("grid")) {
+      ctx.strokeStyle="#2a2936";ctx.lineWidth=1/zoom;ctx.beginPath();
+      for (let n=.5;n<1024;n+=32) {
+        ctx.moveTo(n,0);ctx.lineTo(n,1024);ctx.moveTo(0,n);ctx.lineTo(1024,n);
+      }
+      ctx.stroke();
+    }
+    if (image) ctx.drawImage(image, 0, 0);
+    if (!mapData?.[summary.mapName]) {ctx.restore();return;}
+    DemoRadar.sites(ctx,callouts,mapPoint,onFloor);
     if ($("demo-utility-toggle").checked) drawUtility();
-    const level = lowerThreshold();
     for (const event of round.events) {
       const age = (currentTick - event.tick) / summary.tickRate;
-      if (event.kind === "grenade" || age < 0 || age > 2.5 || event.x == null || event.y == null) continue;
-      if (level != null && event.z != null && (event.z < level) !== lowerLevel) continue;
+      if (event.kind !== "kill" || age < 0 || age > 2.5 || event.x == null || event.y == null || !onFloor(event)) continue;
       const point = mapPoint(event.x, event.y);
-      if (!point) continue;
-      ctx.beginPath();
-      ctx.arc(point.x, point.y, event.kind === "kill" ? 17 : 22, 0, Math.PI * 2);
-      ctx.fillStyle = event.kind === "kill" ? "rgba(238, 98, 115, .7)" : "rgba(248, 188, 89, .7)";
-      ctx.fill();
-      ctx.fillStyle = "#111820";
-      ctx.textAlign = "center";
-      ctx.font = "bold 19px Segoe UI";
-      ctx.fillText(event.kind === "kill" ? "×" : "B", point.x, point.y + 7);
+      ctx.fillStyle = "#ff8594"; ctx.textAlign = "center"; ctx.font = "bold 28px Segoe UI";
+      ctx.fillText("×", point.x, point.y+9);
     }
-    for (const player of visiblePlayers().filter((p) => p.health > 0)) {
-      const point = mapPoint(player.x, player.y);
-      if (!point || point.x < 0 || point.x > ui.canvas.width || point.y < 0 || point.y > ui.canvas.height) continue;
-      const onOtherLevel = level != null && (player.z < level) !== lowerLevel;
-      ctx.globalAlpha = onOtherLevel ? .35 : 1;
-      const selected = selectedPlayer === player.id;
-      ctx.beginPath(); ctx.arc(point.x, point.y, selected ? 17 : 13, 0, Math.PI * 2);
-      ctx.fillStyle = player.side === "counter-terrorist" ? "#78b4fa" : "#f1ad67";
-      ctx.fill();
-      ctx.lineWidth = selected ? 5 : 2;
-      ctx.strokeStyle = selected ? "#ffffff" : "#14202c";
-      ctx.stroke();
-      const angle = player.yaw * Math.PI / 180;
-      ctx.beginPath(); ctx.moveTo(point.x, point.y);
-      ctx.lineTo(point.x + Math.cos(angle) * 25, point.y - Math.sin(angle) * 25);
-      ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 3; ctx.stroke();
-      ctx.font = "bold 13px Segoe UI";
-      ctx.textAlign = "center"; ctx.fillStyle = "#ffffff";
-      if ($("demo-names-toggle").checked) ctx.fillText(player.name.slice(0, 13), point.x, point.y - 22);
-      ctx.globalAlpha = 1;
-    }
+    DemoRadar.actors(ctx,{players,frames:round.frames,tick:currentTick,rate:summary.tickRate,
+      selected:selectedPlayer,project:mapPoint,onFloor,zoom,names:$("demo-names-toggle").checked,
+      trails:layerEnabled("trails"),cones:layerEnabled("cones"),objective:bomb});
+    DemoRadar.marker(ctx,bomb,mapPoint,onFloor,zoom,currentSeconds());
     ctx.restore();
   }
   function textElement(tag, text, className = "") {
@@ -303,19 +379,28 @@
   function renderPlayers() {
     ui.ctPlayers.replaceChildren(); ui.tPlayers.replaceChildren();
     const players = visiblePlayers().sort((a, b) => a.name.localeCompare(b.name));
+    const bomb = objectiveAt(players);
+    lastCarrier = bomb.carrierId;
     for (const player of players) {
       if (!["counter-terrorist", "terrorist"].includes(player.side)) continue;
       const button = document.createElement("button"); button.type = "button";
       button.className = `player-card${selectedPlayer === player.id ? " selected" : ""}${player.health <= 0 ? " dead" : ""}`;
       const line = textElement("div", "", "player-line");
       line.append(textElement("strong", player.name), textElement("small", player.health > 0 ? `${player.health} HP` : "DEAD"));
+      if (player.id === bomb.carrierId) {
+        button.classList.add("carrier");
+        line.prepend(textElement("span","C4","carrier-tag"));
+      }
       const equipment = textElement("div", "", "player-equipment");
       const weapons = textElement("div", "", "player-weapons");
       const utility = textElement("div", "", "player-utility");
       const grenades = new Set(["hegrenade", "flashbang", "smokegrenade", "molotov", "incendiary", "incgrenade", "decoy", "c4"]);
       const inventory = String(player.inventory || "").split(",").map(w => w.trim().replace(/^weapon_/, "")).filter(Boolean);
       if (player.activeWeapon && !inventory.includes(player.activeWeapon)) inventory.unshift(player.activeWeapon);
-      for (const weapon of inventory) (grenades.has(weapon) ? utility : weapons).append(equipmentIcon(weapon, weapon === player.activeWeapon));
+      for (const weapon of inventory) {
+        if (/^(?:weapon_)?c4$/i.test(weapon) && player.id !== bomb.carrierId) continue;
+        (grenades.has(weapon) ? utility : weapons).append(equipmentIcon(weapon, weapon === player.activeWeapon));
+      }
       if (player.armor > 0) utility.append(equipmentIcon(player.hasHelmet ? "armor_helmet" : "armor"));
       if (player.hasDefuser) utility.append(equipmentIcon("defuser"));
       equipment.append(weapons, utility);
@@ -325,7 +410,11 @@
       const row = textElement("div", "", `player-card-row${player.health <= 0 ? " dead" : ""}`);
       const cash = textElement("span", money(player.money), "player-cash"); cash.title = "Current money";
       row.append(button, cash);
-      button.addEventListener("click", () => { selectedPlayer = player.id; renderPlayers(); draw(); });
+      button.addEventListener("click", () => {
+        selectedPlayer = player.id === selectedPlayer ? null : player.id;
+        if (selectedPlayer && !onFloor(player)) setFloor(!lowerLevel);
+        renderPlayers(); draw();
+      });
       (player.side === "counter-terrorist" ? ui.ctPlayers : ui.tPlayers).append(row);
     }
     for (const [side, id] of [["counter-terrorist", "demo-ct-economy"], ["terrorist", "demo-t-economy"]]) {
@@ -376,7 +465,7 @@
   }
   function renderEvents() {
     if (!round) return;
-    const recent = round.events.filter(e => e.tick <= currentTick && e.tick >= currentTick - summary.tickRate * 10).slice(-6);
+    const recent = round.events.filter(e => e.action !== "ground" && e.tick <= currentTick && e.tick >= currentTick - summary.tickRate * 10).slice(-6);
     const key = `${round.summary.number}:` + recent.map(e => `${e.tick}:${e.label}`).join("|");
     if (key === lastFeedKey) return;
     lastFeedKey = key;
@@ -401,7 +490,7 @@
         const action = String(event.action || "").replace(/^weapon_/, "");
         const verb = {flashbang:"flashed",smokegrenade:"threw smoke",hegrenade:"threw HE",molotov:"threw molotov",incgrenade:"threw incendiary",incendiary:"threw incendiary",decoy:"threw decoy"}[action] || `threw ${action}`;
         button.append(textElement("span", `${name(event.actorId, event.label.split(" · ")[0])} ${verb}`, "feed-utility-text"));
-      } else button.append(textElement("span", event.label, "feed-objective"));
+      } else button.append(textElement("span", eventLabel(event), "feed-objective"));
       button.addEventListener("click", () => { seekTo(event.tick); });
       ui.events.append(button);
     }
@@ -416,8 +505,9 @@
       const title = document.createElement("span");
       title.textContent = String(item.number);
       const winner = document.createElement("span");
-      winner.className = `winner ${sideClass(item.winnerSide)}`;
-      winner.textContent = item.isKnifeRound ? "Knife" : item.winnerSide === "counter-terrorist" ? "CT" : "T";
+      const side = item.winnerSide === "counter-terrorist" ? "CT" : item.winnerSide === "terrorist" ? "T" : "";
+      winner.className = "winner " + side.toLowerCase();
+      winner.textContent = item.isKnifeRound ? "Knife" : side || "—";
       button.append(title, winner);
       button.addEventListener("click", () => loadRound(item.number));
       ui.roundList.append(button);
@@ -430,11 +520,16 @@
     playing = false; previewEnd=null;loopStart=loopEnd=null;loopEnabled=false;updateLoopUi();
     updatePlaybackUi();
     ui.playButton.disabled = ui.timeline.disabled = true;
-    setStatus("Loading round...");
+    $("round-result").hidden = true;
+    ui.workspace.setAttribute("aria-busy","true");
+    setStatus("");
     try {
       const result = await invoke("get_cs2_demo_round", { number });
       if (request !== loadingRound) return;
       round = result;
+      autoPlant = null; dismissed = false; setFloor(false);
+      fitRadar();
+      $("demo-next-round").disabled = !summary.rounds.some(item=>item.number>number);
       lastFeedKey = "";
       eventPlayers = new Map(result.frames.flatMap(f => f.players).filter(p => p.name !== "Unknown").map(p => [p.id, p]));
       lastRosterFrame = -1;
@@ -448,21 +543,31 @@
       }, () => currentSeconds());
       setStatus(result.frames.length ? "" : "This round has no player position samples.");
     } catch (error) { if (request === loadingRound) setStatus(String(error), true); }
-    finally { if (request === loadingRound) ui.playButton.disabled = ui.timeline.disabled = false; }
+    finally { if (request === loadingRound) {
+      ui.workspace.removeAttribute("aria-busy");
+      ui.playButton.disabled = ui.timeline.disabled = !round;
+    } }
   }
   async function importDemo() {
     const invoke = window.__TAURI__?.core?.invoke;
     if (!invoke) { setStatus("Open CS Tracker as a desktop app to import .dem files.", true); return; }
-    ui.importButton.disabled = true;
-    window.DemoHome.setLoading(true, "Choose a .dem file…");
-    playing = false;
-    setStatus("Choose a demo. Parsing can take a moment for a full match...");
     try {
-      const result = await invoke("import_cs2_demo");
-      if (!result) { setStatus(""); return; }
-      await showDemo(result);
+      await window.DemoHome.runLoading(async begin => {
+        beginImportLoading = name => begin(name, "Reading demo…", "IMPORTING DEMO");
+        playing = false;
+        setStatus("Choose a .dem file…");
+        try {
+          const result = await invoke("import_cs2_demo");
+          if (!result) { setStatus(""); return false; }
+          beginImportLoading(result.fileName);
+          setStatus("Building 2D replay…");
+          await showDemo(result);
+        } finally {
+          beginImportLoading = undefined;
+        }
+      });
     } catch (error) { setStatus(String(error), true); }
-    finally { window.DemoHome.setLoading(false); window.DemoHome.refresh(); }
+    finally { window.DemoHome.refresh(); }
   }
   async function showDemo(result) {
       ++loadingRound; playing = false; previousFrameTime = 0;
@@ -472,20 +577,22 @@
       zoom = 1; panX = 0; panY = 0;
       round = null;
       await mapDataPromise;
-      radar = await imageForMap(summary.mapName);
-      lowerRadar = await imageForMap(summary.mapName, true);
+      [radar,lowerRadar] = await Promise.all([imageForMap(summary.mapName),
+        mapData?.[summary.mapName]?.verticalsections?.lower ? imageForMap(summary.mapName,true) : null]);
       lowerLevel = false;
       ui.layerButton.hidden = !lowerRadar;
       ui.layerButton.textContent = "Show lower level";
       ui.radarMessage.hidden = Boolean(radar && mapData?.[summary.mapName]);
       ui.radarMessage.textContent = `Radar data is unavailable for ${summary.mapName}. The round list and events remain available.`;
-      ui.canvas.width = radar?.naturalWidth || 1024;
-      ui.canvas.height = radar?.naturalHeight || 1024;
+      fitted = true;
+      ui.workspace.style.setProperty("--studio-map",radar ? 'url("assets/demo-radars/radars/'+summary.mapName+'.png")' : "none");
       ui.fileName.textContent = summary.fileName;
       $("demo-map-name").textContent = summary.mapName.replace(/^de_/, "").replaceAll("_", " ");
       ui.meta.textContent = `${summary.rounds.length} rounds · ${Math.round(summary.tickRate)} ticks/s`;
+      $("legacy-replay").hidden = !!summary.objectiveData;
       window.DemoHome.opened();
       ui.workspace.hidden = false;
+      resizeRadar();
       await loadRound(summary.rounds[0].number);
   }
   function animate(time) {
@@ -513,7 +620,7 @@
       const response = await fetch(`assets/demo-radars/${mapName.replace(/_night$/, "")}-places.json`);
       if (!response.ok) return;
       const data = await response.json();
-      if (token === calloutRequest && Array.isArray(data)) callouts = data;
+      if (token === calloutRequest && Array.isArray(data)) {callouts = data; if(round)draw();}
     } catch { /* Unsupported custom maps have no hover labels. */ }
   }
   function hoverCallout(event) {
@@ -524,13 +631,12 @@
     const data = mapData[summary.mapName];
     let name = window.DemoMath.calloutAt(callouts, data.pos_x + p.x * data.scale, data.pos_y - p.y * data.scale, lowerThreshold(), lowerLevel);
     for(const zone of callouts) if(zone.RadarPolygon && window.DemoMath.pointInPolygon(p.x,p.y,zone.RadarPolygon)) { name=zone.Name; break; }
-    // Community micro-callout, smaller than Valve's broad Middle volume.
-    if (summary.mapName.startsWith("de_ancient") && window.DemoMath.pointInPolygon(p.x,p.y,[[345,615],[447,615],[447,647],[370,647],[370,730],[345,730]])) name = "Elbow";
+    if (layerEnabled("details")) name = DemoSpots.lookup(summary.mapName,p.x,p.y,lowerLevel) || name;
     if (!name) return;
     calloutTip.textContent = name;
-    calloutTip.style.left = `${Math.max(8,Math.min(rect.width-130,event.clientX-rect.left+14))}px`;
-    calloutTip.style.top = `${Math.max(8,Math.min(rect.height-36,event.clientY-rect.top+16))}px`;
     calloutTip.hidden = false;
+    calloutTip.style.left = `${Math.max(8,Math.min(rect.width-calloutTip.offsetWidth-8,event.clientX-rect.left+14))}px`;
+    calloutTip.style.top = `${Math.max(8,Math.min(rect.height-36,event.clientY-rect.top+16))}px`;
   }
   ui.canvas.addEventListener("pointermove", hoverCallout);
   for (const event of ["pointerleave","pointerdown","wheel","pointercancel"]) ui.canvas.addEventListener(event,()=>{calloutTip.hidden=true;});
@@ -549,8 +655,7 @@
     seekTo(round.summary.startTick + Number(ui.timeline.value) / 1000 * (round.summary.endTick - round.summary.startTick));
   });
   ui.layerButton.addEventListener("click", () => {
-    lowerLevel = !lowerLevel;
-    ui.layerButton.textContent = lowerLevel ? "Show upper level" : "Show lower level";
+    setFloor(!lowerLevel);
     draw();
   });
   ui.canvas.addEventListener("click", (event) => {
@@ -561,6 +666,7 @@
     let nearest = null;
     let distance = 24;
     for (const player of visiblePlayers()) {
+      if (player.health <= 0 || !onFloor(player)) continue;
       const point = mapPoint(player.x, player.y);
       if (!point) continue;
       const value = Math.hypot(point.x - x, point.y - y);
@@ -568,21 +674,77 @@
     }
     if (nearest) { selectedPlayer = nearest.id; renderPlayers(); draw(); }
   });
-  ui.canvas.addEventListener("wheel", event => { event.preventDefault(); zoom = Math.max(1, Math.min(4, zoom * (event.deltaY < 0 ? 1.12 : 1 / 1.12))); if (zoom === 1) panX = panY = 0; draw(); }, {passive:false});
+  ui.canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    const rect=ui.canvas.getBoundingClientRect();
+    const x=(event.clientX-rect.left-rect.width/2)*ui.canvas.width/rect.width;
+    const y=(event.clientY-rect.top-rect.height/2)*ui.canvas.height/rect.height;
+    const next=Math.max(.85,Math.min(5,zoom*(event.deltaY<0?1.12:1/1.12)));
+    panX=x+(panX-x)*next/zoom;panY=y+(panY-y)*next/zoom;
+    fitted=false;zoom=next;draw();
+  }, {passive:false});
   ui.canvas.addEventListener("pointerdown", event => { dragging = {x:event.clientX,y:event.clientY}; moved=false; ui.canvas.setPointerCapture(event.pointerId); });
-  ui.canvas.addEventListener("pointermove", event => { if (!dragging) return; const rect=ui.canvas.getBoundingClientRect(); const dx=event.clientX-dragging.x,dy=event.clientY-dragging.y; if(Math.abs(dx)+Math.abs(dy)>2)moved=true;panX+=dx*ui.canvas.width/rect.width;panY+=dy*ui.canvas.height/rect.height;dragging={x:event.clientX,y:event.clientY};draw(); });
+  ui.canvas.addEventListener("pointermove", event => {
+    if (!dragging) return;
+    const rect=ui.canvas.getBoundingClientRect();
+    const dx=event.clientX-dragging.x,dy=event.clientY-dragging.y;
+    if (!moved && Math.abs(dx)+Math.abs(dy)<=2) return;
+    moved=true; fitted=false;
+    panX+=dx*ui.canvas.width/rect.width;panY+=dy*ui.canvas.height/rect.height;
+    dragging={x:event.clientX,y:event.clientY};draw();
+  });
   ui.canvas.addEventListener("pointerup",()=>{dragging=null;});
   ui.canvas.addEventListener("pointercancel",()=>{dragging=null;});
-  $("demo-zoom-reset").addEventListener("click",()=>{zoom=1;panX=panY=0;draw();});
-  for (const id of ["demo-utility-toggle","demo-names-toggle"]) $(id).addEventListener("change",draw);
+  $("demo-zoom-reset").addEventListener("click",()=>{fitRadar();draw();});
+  const prefsKey = "cstracker-studio-layers-v1";
+  const defaults = {simple:false,trails:true,cones:true,grid:true,names:true,utility:true,feed:true,details:true};
+  const prefs = {...defaults};
+  try {
+    const saved = JSON.parse(localStorage.getItem(prefsKey));
+    for (const key of Object.keys(defaults)) if (typeof saved?.[key] === "boolean") prefs[key] = saved[key];
+  } catch { /* Local storage may be disabled. */ }
+  const simplified = new Set(["trails","cones","grid"]);
+  const layerEnabled = key => prefs[key] && !(prefs.simple && simplified.has(key));
+  const layerControls = [...document.querySelectorAll("#studio-settings [data-layer]")];
+  for (const key of ["utility","names","trails"]) {
+    const control = $("demo-" + key + "-toggle");
+    control.dataset.layer = key;
+    layerControls.push(control);
+  }
+  function applyLayers() {
+    $("studio-simple").checked = prefs.simple;
+    for (const control of layerControls) {
+      const key = control.dataset.layer;
+      control.checked = layerEnabled(key);
+      control.disabled = prefs.simple && simplified.has(key);
+      control.parentElement.title = control.disabled ? "Turn off Simple mode to change this layer" : "";
+    }
+    $("demo-killfeed").hidden = !prefs.feed;
+    calloutTip.hidden = true;
+    draw();
+  }
+  function saveLayers(update) {
+    Object.assign(prefs,update);
+    try { localStorage.setItem(prefsKey,JSON.stringify(prefs)); } catch {}
+    applyLayers();
+  }
+  for (const control of layerControls) control.onchange = () => saveLayers({[control.dataset.layer]:control.checked});
+  $("studio-simple").onchange = e => saveLayers({simple:e.target.checked});
+  $("studio-defaults").onclick = () => saveLayers(defaults);
+  $("studio-settings-btn").onclick = () => {
+    if (playing) ui.playButton.click();
+    $("studio-settings").showModal();
+  };
+  applyLayers();
   document.addEventListener("keydown", event => {
-    if (!round || ui.workspace.hidden || $("demo-statboard").open || ui.timeline.disabled || event.target.isContentEditable || /INPUT|SELECT|BUTTON|TEXTAREA/.test(event.target.tagName)) return;
+    if (window.DemoLoaders.active || !round || ui.workspace.hidden || $("demo-statboard").open || $("studio-settings").open || ui.timeline.disabled || event.target.isContentEditable || /INPUT|SELECT|BUTTON|TEXTAREA/.test(event.target.tagName)) return;
     if (event.code === "Space") {event.preventDefault();ui.playButton.click();}
     if (["ArrowLeft","ArrowRight"].includes(event.code)) {event.preventDefault();seekTo(currentTick+(event.code==="ArrowLeft"?-5:5)*summary.tickRate);}
   });
   async function initialize() {
     if (!window.__TAURI__?.core?.invoke) return;
     try {
+      await window.__TAURI__.event.listen("demo-import-selected", event => beginImportLoading?.(event.payload));
       await window.__TAURI__.event.listen("demo-import-progress", event => setStatus(event.payload));
       await window.__TAURI__.event.listen("demo-import-complete", event => {
         if (!ui.importButton.disabled) showDemo(event.payload).catch(error => setStatus(String(error), true));
@@ -591,14 +753,22 @@
       // Player HQ explicitly requests an existing cached replay through an event.
       await window.__TAURI__.event.listen('player-hq-open-demo', async event => {
         try {
-          await showDemo(await window.__TAURI__.core.invoke('open_past_demo', {id:event.payload.id}));
-          if (event.payload.round && summary.rounds.some(r=>r.number===event.payload.round)) await loadRound(event.payload.round);
+          await window.DemoHome.runLoading(async begin => {
+            const replay = await window.__TAURI__.core.invoke('open_past_demo', {id:event.payload.id});
+            begin(replay.fileName, "Opening saved replay…");
+            await showDemo(replay);
+            if (event.payload.round && summary.rounds.some(r=>r.number===event.payload.round)) await loadRound(event.payload.round);
+          });
         } catch(error) { setStatus(String(error),true); }
       });
       if (existing && new URLSearchParams(location.search).get('hq')==='1') {
-        await showDemo(existing);
-        const requestedRound=Number(new URLSearchParams(location.search).get('round'));
-        if(existing.rounds.some(r=>r.number===requestedRound)) await loadRound(requestedRound);
+        await window.DemoLoaders.ready;
+        await window.DemoHome.runLoading(async begin => {
+          begin(existing.fileName, "Opening saved replay…");
+          await showDemo(existing);
+          const requestedRound=Number(new URLSearchParams(location.search).get('round'));
+          if(existing.rounds.some(r=>r.number===requestedRound)) await loadRound(requestedRound);
+        });
       }
     } catch (error) { setStatus(String(error),true); }
   }

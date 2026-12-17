@@ -4,6 +4,8 @@
   const current=document.getElementById('launcher-current-page');
   if(!menu||!toggle||!current)return;
   function sync(targetId){
+    const launcher=document.getElementById('launcher');
+    if(launcher && !document.getElementById(targetId)?.classList.contains('active')) launcher.scrollTop=0;
     const page=Array.from(menu.querySelectorAll('[data-tab-target]')).find(button=>button.dataset.tabTarget===targetId);
     if(page)current.textContent=targetId==='tab-demo-analyzer'?'Demo Studio':page.querySelector('.nav-label').textContent;
     const wasOpen=menu.open;menu.open=false;

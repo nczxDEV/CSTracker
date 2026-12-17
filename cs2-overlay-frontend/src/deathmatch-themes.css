@@ -1,0 +1,122 @@
+/* All colors derive from the active scene. Default keeps the original Finder. */
+.themed body {
+  --accent: var(--scene-accent);
+  --night: color-mix(in srgb, var(--scene-base) 58%, #050610);
+  --ice: color-mix(in srgb, var(--accent) 23%, white);
+  --ink: var(--ice);
+  --muted: color-mix(in srgb, var(--accent) 37%, #b2b4c5);
+  --edge: color-mix(in srgb, var(--accent) 16%, transparent);
+  --wash: color-mix(in srgb, var(--accent) 8%, transparent);
+  --focus: color-mix(in srgb, var(--accent) 40%, transparent);
+  --card: color-mix(in srgb, var(--scene-base) calc(100% * var(--surface-alpha)), transparent);
+  --surface: linear-gradient(125deg, var(--wash), transparent 55%), var(--card);
+  --button: linear-gradient(110deg, var(--accent), color-mix(in srgb, var(--scene-secondary) 82%, white));
+  background-color: var(--night);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.themed body.theme-glass {
+  --surface: linear-gradient(145deg,var(--wash),transparent 60%),
+    color-mix(in srgb, var(--card) 82%, transparent);
+}
+.themed #dm-intro {
+  --dm-intro-accent: var(--accent);
+  --dm-intro-font: var(--heading, Inter), sans-serif;
+  background: radial-gradient(ellipse at center, var(--scene-base), var(--night));
+}
+.themed .quick {
+  background: radial-gradient(ellipse at 63% 110%, color-mix(in srgb,var(--scene-secondary) 22%, transparent), transparent 64%),
+    linear-gradient(105deg, var(--card), color-mix(in srgb,var(--card) 52%,transparent) 58%, var(--card));
+}
+.themed .overview {
+  background-image: linear-gradient(90deg, var(--wash) 1px, transparent 1px), linear-gradient(var(--wash) 1px, transparent 1px);
+}
+.themed .overview img { filter: grayscale(1) contrast(.9) brightness(1.7); opacity: .18 }
+.themed .brand span, .themed .limits label, .themed #status, .themed .prov, .themed .faceit-average { color: var(--muted) }
+.themed .quick h1 { color: var(--ink); text-shadow: 0 2px 20px var(--night) }
+.themed .app :is(select,#search,.saved,.limits label > span,#free,.action), .themed .emblem {
+  background: color-mix(in srgb, var(--night) 60%, transparent);
+  border-color: var(--edge);
+}
+.themed .app :is(select,#search,.saved,.limits label > span,#free,.action):hover { border-color: var(--focus) }
+.themed option, .themed dialog th { background: var(--scene-base) }
+.themed .go, .themed #join, .themed .join:not(:disabled):hover {
+  background: var(--button);
+  color: var(--night);
+  box-shadow: 0 3px 20px var(--edge);
+}
+.themed .go:not(:disabled):hover,.themed #join:not(:disabled):hover {
+  background: var(--ice);
+  box-shadow: 0 3px 20px var(--focus);
+}
+.themed .join { color: var(--accent); background: var(--wash); border-color: var(--focus) }
+.themed .live[data-ready=true] i { box-shadow: 0 0 9px var(--accent) }
+.themed .columns, .themed .session-columns { background: color-mix(in srgb, var(--night) 46%, transparent) }
+.themed .tile:is(:hover,:focus-within), .themed .session-row:hover { background: var(--wash) }
+.themed .slots { background: var(--edge) }
+.themed .fill { background: var(--button) }
+.themed .ping.mid { color: var(--ice) }
+.themed #details {
+  background: linear-gradient(140deg, var(--scene-base), var(--night));
+  box-shadow: 0 18px 60px #0006;
+}
+.themed #details::backdrop { background: color-mix(in srgb,var(--night) 70%,transparent) }
+.themed .session-row[aria-pressed=true] { background: var(--wash); box-shadow: inset 3px 0 var(--accent) }
+.themed .session-hero { background: linear-gradient(105deg, var(--card), var(--wash)), var(--surface) }
+.themed .session-radar { filter: grayscale(1) }
+.themed .session-stat strong { color: var(--ice) }
+.themed .session-stat:nth-child(3) strong { color: var(--accent) }
+.themed .app :is(.note, .session-info, #session-summary, .practice-nav button) { text-shadow: 0 1px 5px var(--night) }
+.themed .app .practice-nav { background: linear-gradient(90deg, var(--card),transparent 52%,var(--card)); padding: 0 13px; border-radius: var(--control) }
+
+/* Keep the actual sky moving through the header, even with opaque server rows. */
+[data-background=galaxy-live] .overview {
+  background: radial-gradient(ellipse at 50% 30%, #a898ff22, transparent 58%);
+  mask-image: linear-gradient(90deg, transparent, black 27%, #0003);
+}
+[data-background=galaxy-live] .overview img { opacity: .09 }
+[data-background=galaxy-live] .overview::before,
+[data-background=galaxy-live] .overview::after {
+  content: "";
+  position: absolute;
+  width: 68%;
+  height: 130%;
+  left: 3%;
+  top: -25%;
+  border-radius: 50%;
+  border: 1px solid #d8caff35;
+  transform: rotate(-18deg);
+}
+[data-background=galaxy-live] .overview::after { top: -4%; left: -3%; border-color: #bcc7ff20 }
+[data-background=galaxy-live] .quick h1 {
+  background: linear-gradient(110deg, #fff 20%, #e1d7ff 64%, #aba5ff);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+[data-background=galaxy-live] .quick {
+  background: linear-gradient(115deg, var(--card), #29215055 43%, #18132a83 63%, var(--card));
+  backdrop-filter: none;
+}
+[data-background=galaxy-live][data-font=theme] :is(.columns button,.population,.ping,.session-stat strong,.brand) {
+  font-family: TrackerMono, monospace;
+  letter-spacing: .015em;
+}
+[data-background=galaxy-live] :is(.go,.join,.action) { border-radius: 14px }
+[data-background=galaxy-live] :is(.browser,.quick,.session-hero,#session-history) { border-radius: 18px }
+[data-background=galaxy-live] .browser { box-shadow: inset 0 1px #e6dbff0d, 0 14px 52px #0e092d55 }
+[data-background=galaxy-live] .chip[aria-pressed=true] { text-shadow: 0 0 14px var(--focus) }
+
+:is([data-background=sakura],[data-background=garden],[data-background=lanterns]) .overview { background: none }
+:is([data-background=sakura],[data-background=garden],[data-background=lanterns]) :is(.go,.join,.saved) { border-radius: 22px }
+:is([data-background=sakura],[data-background=garden],[data-background=lanterns]) .quick h1 { letter-spacing: -.025em }
+:is([data-background=matrix],[data-background=teamspirit],[data-background=rain],[data-background=cyberpunk]) .quick h1 {
+  font-size: clamp(20px, 2.45vw, 36px);
+  letter-spacing: -.055em;
+}
+:is([data-background=rain],[data-background=cyberpunk]) .quick { border-bottom-color: var(--scene-secondary) }
+:is([data-background=rain],[data-background=cyberpunk]) .chip[aria-pressed=true] { box-shadow: inset 0 -2px var(--scene-secondary) }
+@media (max-width: 1000px) {
+  [data-text-size=large] .quick, [data-text-size=large] .bar { flex-wrap: wrap; gap: 12px }
+  [data-text-size=large] .limits { margin: 0 }
+}

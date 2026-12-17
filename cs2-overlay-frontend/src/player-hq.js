@@ -22,9 +22,32 @@
 
   const profile=()=>state.profiles[identifier.toLowerCase()];
 
-  root.innerHTML=`<div class="hq-hero"><div><span class="hq-eyebrow">YOUR PROGRESS</span><h1>Player HQ</h1></div></div>
+  root.innerHTML=`<div class="hq-hero"><div><span class="hq-eyebrow">YOUR PROGRESS</span><h1>Player HQ</h1></div>
+    <button id="hq-customize" aria-expanded="false" aria-controls="hq-editor" hidden>Customize profile</button></div>
 
-    <div class="hq-controls hq-identity" id="hq-identity"><span id="hq-avatar" class="hq-avatar">?</span><div class="hq-identity-name"><small id="hq-role" hidden></small><strong id="hq-name">Checking account…</strong><br><small id="hq-connection">FACEIT connection</small></div><div class="hq-rank"><span id="hq-level">FACEIT · N/A</span><strong id="hq-elo">— ELO</strong></div><button id="hq-login" class="hq-primary">Log in</button></div>
+    <div class="hq-controls hq-identity" id="hq-identity">
+      <img id="hq-banner" alt="" hidden>
+      <span id="hq-avatar" class="hq-avatar">?</span>
+      <div class="hq-identity-name">
+        <div id="hq-role" class="identity-role" hidden></div>
+        <strong id="hq-name">Checking account…</strong>
+        <small id="hq-connection">FACEIT connection</small>
+        <span id="hq-medal" hidden></span>
+      </div>
+      <div class="hq-rank"><span id="hq-level">FACEIT · N/A</span><div><small>ELO</small><strong id="hq-elo">—</strong></div></div>
+      <button id="hq-login" class="hq-primary">Log in</button>
+    </div>
+
+    <section class="hq-section" id="hq-editor" hidden>
+      <div class="hq-controls"><button id="hq-choose-banner">Choose banner</button><button id="hq-remove-banner" hidden>Remove banner</button>
+        <input id="hq-image" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <small>JPG, PNG or WebP up to 10 MB. Saved on this PC.</small>
+      </div>
+      <h2>Achievement showcase</h2>
+      <small>Choose one badge from this profile’s completed FACEIT matches cached on this PC. Select it again to hide it.</small>
+      <div id="hq-achievements"></div>
+      <small id="hq-custom-status" role="status"></small>
+    </section>
 
     <div class="hq-status" id="hq-status" role="status"></div>
 
@@ -52,17 +75,112 @@
 
     <details class="hq-disclosure" id="hq-journal-panel" open><summary><span>Journal & weekly objectives</span><small id="hq-journal-count">Practice & notes</small></summary><div class="hq-disclosure-body"><p>Journal entries belong to the loaded player. Suggestions require your acceptance.</p><textarea id="hq-note" placeholder="What did you learn? What will you practise?"></textarea><div class="hq-controls"><button id="hq-add-note">Save journal note</button><button id="hq-add-goal">Create weekly objective</button></div><div id="hq-journal"></div></div></details></div>`;
 
+  // Keep compressed images outside the match snapshot, which is rewritten on each stats refresh.
+  let styleOwner='',appearance={},badgeMarkup='',imageRequest=0;
+  const styleKey=()=> 'cstracker-hq-style-v1:'+styleOwner;
+  function renderAppearance(){
+    const owner=identifier.toLowerCase();
+    $('hq-customize').hidden=!owner;
+    if(owner!==styleOwner){
+      styleOwner=owner;appearance={};imageRequest++;
+      $('hq-editor').hidden=true;$('hq-customize').setAttribute('aria-expanded','false');
+      $('hq-custom-status').textContent='';
+      try{if(owner)appearance=JSON.parse(localStorage.getItem(styleKey()))||{};}catch{}
+    }
+    const banner=$('hq-banner');
+    const image=appearance.image;
+    const valid=typeof image==='string' && image.startsWith('data:image/webp;base64,') && image.length<=220000;
+    if(valid && banner.src!==image)banner.src=image;
+    if(!valid && banner.src)banner.removeAttribute('src');
+    banner.hidden=$('hq-remove-banner').hidden=!valid;
+    const badges=M.achievements(profile()?.records||[],owner);
+    const selected=badges.find(b=>b.earned && b.id===appearance.badge);
+    $('hq-medal').hidden=!selected;
+    $('hq-medal').textContent=selected?'★ '+selected.label:'';
+    $('hq-medal').title=selected?.rule||'';
+    const markup=badges.map(b=>`<button data-medal="${b.id}" aria-pressed="${selected===b}" ${b.earned?'':'disabled'}><strong>${b.label}</strong><small>${b.earned?'Earned':'Locked'} · ${b.rule}</small></button>`).join('');
+    if(markup!==badgeMarkup){$('hq-achievements').innerHTML=markup;badgeMarkup=markup;}
+  }
+  function saveAppearance(update){
+    if(!styleOwner)return;
+    const next={...appearance,...update};
+    try{
+      if(next.image||next.badge)localStorage.setItem(styleKey(),JSON.stringify(next));
+      else localStorage.removeItem(styleKey());
+      appearance=next;renderAppearance();
+      $('hq-custom-status').textContent='Profile saved on this PC.';
+    }catch{$('hq-custom-status').textContent='Could not save your profile. Check local storage space.';}
+  }
+  $('hq-customize').onclick=()=>{
+    $('hq-editor').hidden=!$('hq-editor').hidden;
+    $('hq-customize').setAttribute('aria-expanded',String(!$('hq-editor').hidden));
+  };
+  $('hq-choose-banner').onclick=()=>$('hq-image').click();
+  $('hq-remove-banner').onclick=()=>{imageRequest++;saveAppearance({image:null});};
+  $('hq-image').onchange=async event=>{
+    const file=event.target.files?.[0];event.target.value='';
+    if(!file||!styleOwner)return;
+    const token=++imageRequest;
+    if(!['image/jpeg','image/webp','image/png'].includes(file.type)||file.size>10*1024*1024){
+      $('hq-custom-status').textContent='Choose a JPG, PNG or WebP up to 10 MB.';return;
+    }
+    let bitmap;
+    try{
+      bitmap=await createImageBitmap(file);
+      if(token!==imageRequest)return;
+      const canvas=document.createElement('canvas');
+      canvas.width=1440;canvas.height=360;
+      const scale=Math.max(canvas.width/bitmap.width,canvas.height/bitmap.height);
+      const w=bitmap.width*scale,h=bitmap.height*scale;
+      canvas.getContext('2d').drawImage(bitmap,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+      for(const quality of [.84,.65,.42,.25]){
+        const image=canvas.toDataURL('image/webp',quality);
+        if(image.length<=220000&&image.startsWith('data:image/webp;base64,')){
+          saveAppearance({image});return;
+        }
+      }
+      $('hq-custom-status').textContent='Please choose a less detailed image.';
+    }catch{if(token===imageRequest)$('hq-custom-status').textContent='Could not read the image. Try another file.';}
+    finally{bitmap?.close();}
+  };
+
   function reveal(id){
 
     $(id).hidden=false;$(id).open=true;$(id).scrollIntoView?.({behavior:'smooth',block:'nearest'});
 
   }
 
-  const ratedRecords=()=> (profile()?.records||[]).map(r=>({...r,rating:Number.isFinite(r.trackerRating)?r.trackerRating:null}));
+  function ratedRecords(){
+    let cached={};try{cached=JSON.parse(localStorage.getItem('cstracker-match-details-v2'))||{};}catch{}
+    return (profile()?.records||[]).map(record=>{
+      const summary=cached[record.externalId]?.data;
+      const r=summary?M.applyMatchRating(record,summary,identifier):record;
+      return {...r,rating:Number.isFinite(r.trackerRating)?r.trackerRating:null};
+    });
+  }
+  const ratingAttempts=new Map();
+  async function hydrateRatings(){
+    const owner=identifier,version=loadVersion;
+    const pending=ratedRecords().filter(r=>r.rating==null&&Date.now()-(ratingAttempts.get(r.id)||0)>60000).slice(0,20);
+    async function worker(){
+      while(pending.length&&owner===identifier&&version===loadVersion){
+        const row=pending.shift();ratingAttempts.set(row.id,Date.now());
+        try{
+          const summary=await fetchJson(`/players/${encodeURIComponent(owner)}/faceit-match-history/${encodeURIComponent(row.externalId)}`);
+          if(owner!==identifier||version!==loadVersion)return;
+          profile().records=profile().records.map(r=>r.id===row.id?M.applyMatchRating(r,summary,owner):r);
+          persist();render();
+        }catch{/* Keep the cached scores and leave missing values unavailable. */}
+      }
+    }
+    await Promise.all([worker(),worker()]);
+  }
+  window.addEventListener('storage',event=>{if(event.key==='cstracker-match-details-v2')render();});
   const records=()=>M.filter(ratedRecords(),{from:$('hq-from').value,to:$('hq-to').value,map:$('hq-map').value,teammate:$('hq-teammate').value});
 
   function render(){
 
+    renderAppearance();
     const p=profile(),rows=records(),all=M.aggregate(rows),days=Number($('hq-period').value);
 
     const otherFilters={map:$('hq-map').value,teammate:$('hq-teammate').value};
@@ -83,7 +201,7 @@
 
     $('hq-more').hidden=rows.length<=visibleMatches;
 
-    $('hq-cards').innerHTML=[['Matches',all.matches,'Filtered online records; incomplete results excluded from win rate.'],['Win rate',fmt(all.winRate,'%'),`${all.resultSample} completed results · ${change('winRate',' percentage points')}`],['CSTracker Rating / 100',fmt(all.rating),`Mean of ${all.ratingSample} locally calculated match scores; same formula as match details; missing inputs excluded · ${change('rating','')}`],['K/D',fmt(all.kd),`${all.kdSample} records with kills/deaths; total kills ÷ total deaths`]].map(([label,v,note])=>`<div class="hq-card"><small>${label}</small><strong class="hq-value">${v}</strong><details class="hq-metric-info"><summary>Details</summary><small>${esc(note)}</small></details></div>`).join('');
+    $('hq-cards').innerHTML=[['Matches',all.matches,'Filtered online records; incomplete results excluded from win rate.'],['Win rate',fmt(all.winRate,'%'),`${all.resultSample} completed results · ${change('winRate',' percentage points')}`],['CSTracker Rating / 100',all.rating==null?'N/A':all.rating.toFixed(2),`Mean of ${all.ratingSample} locally calculated match scores; same formula as match details; missing inputs excluded · ${change('rating','')}`],['K/D',fmt(all.kd),`${all.kdSample} records with kills/deaths; total kills ÷ total deaths`]].map(([label,v,note])=>`<div class="hq-card"><small>${label}</small><strong class="hq-value">${v}</strong><details class="hq-metric-info"><summary>Details</summary><small>${esc(note)}</small></details></div>`).join('');
 
     $('hq-matches').innerHTML=rows.length?rows.slice(0,visibleMatches).map(r=>`<div class="hq-history-row"><button class="hq-match-open" data-detail="${esc(r.id)}"><span class="hq-match-result ${r.result==='W'?'win':r.result==='L'?'loss':''}">${esc(r.result||'?')}</span><span><strong>${esc(r.label)}</strong><small>${esc(r.map||'Map unavailable')} · ${r.playedAt?esc(new Date(r.playedAt).toLocaleDateString()):'Date unavailable'}</small></span><span><strong>${esc(r.score)}</strong><small>CSTracker Rating ${r.rating==null?'—':r.rating.toFixed(2)}</small></span></button><div class="hq-match-actions">${state.links[r.id]?`<button data-open="${esc(state.links[r.id].demoId)}">Replay</button><button data-unlink="${esc(r.id)}">Unlink</button>`:`<button data-link="${esc(r.id)}">Link demo</button>`}</div></div>`).join(''):'<p class="hq-empty">No matches in this selection. Connect your account or change the filters.</p>';
 
@@ -113,7 +231,7 @@
 
     if(busy)return;if(!identityKnown||!faceit)return message('Log in with FACEIT from Account to refresh your matches.');
 
-    if(!force&&profile()){updateMapOptions();render();return message('Showing the local cached snapshot.');}
+    if(!force&&profile()){updateMapOptions();render();hydrateRatings();return message('Showing the local cached snapshot.');}
 
     if(Date.now()-(refreshTimes.get(identifier)||0)<60000)return message('Please wait 60 seconds between online refreshes. Cached data remains available.');
 
@@ -121,7 +239,7 @@
 
     busy=true;refreshTimes.set(identifier,Date.now());$('hq-refresh').disabled=true;message('Fetching recent FACEIT history…');
 
-    try{const items=await fetchJson(`/players/${encodeURIComponent(loadedId)}/faceit-match-history`);if(version!==loadVersion)return;if(!Array.isArray(items))throw new Error('Unexpected history response.');const fetchedAt=new Date().toISOString();state.profiles[loadedId.toLowerCase()]={fetchedAt,records:M.merge(profile()?.records||[],items.map(m=>M.online(m,loadedId,fetchedAt)))};persist();updateMapOptions();render();message('Snapshot saved locally. Previously collected matches are retained (up to 1,000 per player).');}
+    try{const items=await fetchJson(`/players/${encodeURIComponent(loadedId)}/faceit-match-history`);if(version!==loadVersion)return;if(!Array.isArray(items))throw new Error('Unexpected history response.');const fetchedAt=new Date().toISOString();state.profiles[loadedId.toLowerCase()]={fetchedAt,records:M.merge(profile()?.records||[],items.map(m=>M.online(m,loadedId,fetchedAt)))};persist();updateMapOptions();render();message('Snapshot saved locally. Previously collected matches are retained (up to 1,000 per player).');hydrateRatings();}
 
     catch(e){if(version===loadVersion){render();message(`${e.message} ${profile()?'Showing the last cached snapshot.':'No cached history available.'}`);}}finally{if(version===loadVersion){busy=false;$('hq-refresh').disabled=false;}}
 
@@ -197,6 +315,10 @@
 
   root.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;try{
 
+    if(b.dataset.medal){
+      const badge=M.achievements(profile()?.records||[],styleOwner).find(a=>a.earned&&a.id===b.dataset.medal);
+      if(badge)saveAppearance({badge:appearance.badge===badge.id?null:badge.id});
+    }
     if(b.dataset.open)await openDemo(b.dataset.open);
 
     if(b.dataset.detail)await detail(b.dataset.detail);
@@ -237,7 +359,8 @@
 
     $('hq-name').textContent=next?.displayName|| (next?'FACEIT player':'Your Player HQ');
 
-    const special=next?({'drunk-noinfo':'developer','mcmacsu':'tester','xadez':'featured'}[String(next.displayName||'').toLowerCase()]||''):'';
+    const { roleForName, renderRole, faceitLevel }=window.CSTrackerIdentity;
+    const special=roleForName(next?.displayName);
 
     $('hq-name').className=special==='tester'?'fx-sonar':'';
 
@@ -245,23 +368,20 @@
 
     $('hq-identity').className='hq-controls hq-identity'+(special?' hq-special hq-'+special:'');
 
-    $('hq-role').textContent=special==='developer'?'Developer':special==='tester'?'Tester':'';
-
-    $('hq-role').hidden=!['developer','tester'].includes(special);
-
-    const level=Number(next?.extra?.level);
+    renderRole($('hq-role'),special);
+    const level=faceitLevel(next?.extra?.level);
 
     $('hq-level').textContent='';
 
     const levelIcon=document.createElement('img');
 
-    levelIcon.src=Number.isInteger(level)&&level>=1&&level<=10?`assets/faceit-levels/level${level}.png`:'assets/faceit-levels/unranked.png';
+    levelIcon.src=level?`assets/faceit-levels/level${level}.png`:'assets/faceit-levels/unranked.png';
 
-    levelIcon.alt=level>=1&&level<=10?`FACEIT level ${level}`:'FACEIT unranked';levelIcon.title=levelIcon.alt;
+    levelIcon.alt=level?`FACEIT level ${level}`:'FACEIT unranked';levelIcon.title=levelIcon.alt;
 
     $('hq-level').replaceChildren(levelIcon);
 
-    $('hq-elo').textContent=next?.extra?.elo!=null?next.extra.elo+' ELO':'— ELO';
+    $('hq-elo').textContent=next?.extra?.elo!=null?String(next.extra.elo):'—';
 
     $('hq-connection').textContent=next?(next.extra?.identitySource==='steam-data-api'?'FACEIT profile found via Steam':'FACEIT connected'):'Log in with Steam in Account to find your FACEIT profile and matches.';
 
@@ -276,6 +396,17 @@
     updateMapOptions();render();if(next&&changed)load();
 
   }
+
+  const header=$('hq-identity');
+  header.addEventListener('pointermove',event=>{
+    const bounds=header.getBoundingClientRect();
+    header.style.setProperty('--spot-x',`${event.clientX-bounds.left}px`);
+    header.style.setProperty('--spot-y',`${event.clientY-bounds.top}px`);
+  });
+  header.addEventListener('pointerleave',()=>{
+    header.style.removeProperty('--spot-x');
+    header.style.removeProperty('--spot-y');
+  });
 
   window.addEventListener('cstracker-account-status',e=>accountStatus(e.detail));
 

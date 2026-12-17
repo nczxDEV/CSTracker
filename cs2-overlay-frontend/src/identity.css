@@ -1,0 +1,45 @@
+@font-face {
+  font-family: "Inter";
+  src: url("assets/fonts/inter.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("assets/fonts/jetbrainsmono.woff2") format("woff2");
+  font-weight: 500 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/fonts/manrope.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
+}
+.identity-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  border: 1px solid #82aaff40;
+  border-radius: 8px;
+  background: #82aaff1a;
+  color: #b3bfd8;
+  font: 600 11px/1 "JetBrains Mono", Consolas, monospace;
+  letter-spacing: .18em;
+}
+.identity-role[hidden] { display: none; }
+.identity-role-glyph { color: #8fb0ff; }
+.identity-role-word b {
+  display: inline-block;
+  font-weight: inherit;
+  animation: identity-role-wave 2.6s ease-in-out infinite;
+  animation-delay: calc(var(--letter-index) * .09s);
+}
+@keyframes identity-role-wave {
+  15% { transform: translateY(-3px); color: #fff; text-shadow: 0 0 10px #8fb0ff; }
+  40%, 100% { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .identity-role-word b { animation: none; }
+}

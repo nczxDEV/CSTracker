@@ -1,5 +1,16 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const M=require('../src/player-hq-model.js');
+test('HQ badges count completed unique matches of the current player only',()=>{
+ const win=(matchId,map,kills=20)=>M.online({matchId,map,kills,result:'W'},'Player');
+ const matches=[win('a','de_ancient'),win('b','Ancient'),win('c','Nuke'),win('c','Vertigo',32),
+   {...win('d','Mirage',31),identifier:'someone else'},{...win('e','Mirage',31),result:null}];
+ const earned=()=>M.achievements(matches,'player').filter(b=>b.earned).map(b=>b.id);
+ assert.deepEqual(earned(),[]);
+ matches.push(win('f','de_mirage',30),win('g','Ancient'));
+ assert.deepEqual(earned(),['wins','pool','thirty']);
+ for(let i=0;i<45;i++) matches.push({...win('extra'+i,'de_nuke'),result:'L'});
+ assert.deepEqual(earned(),['wins','pool','thirty','fifty']);
+});
 test('online refresh retains older collected matches and replaces exact IDs only',()=>{
  const old=[{id:'faceit:1',playedAt:'2026-10-01',rating:null},{id:'faceit:2',playedAt:'2026-10-02'}];
  const result=M.merge(old,[{id:'faceit:1',playedAt:'2026-10-01',rating:1.4}]);assert.equal(result.length,2);assert.equal(result.find(r=>r.id==='faceit:1').rating,1.4);
