@@ -150,3 +150,15 @@ test('quick join with zero candidates releases the busy state and permits anothe
   assert.equal(b.elements.refresh.disabled,false);
   assert(!b.calls.some(c=>c[0]==='dm_join'));
 });
+
+test('restricted CYBERSHOKE cards are listed but never automatically joined',async()=>{
+  const b=bootFinder(2);
+  Object.assign(b.cards[0],{provider:'cybershoke',mode:'PRODM',tier:'PRO',lines:['#1 PRODM']});
+  Object.assign(b.cards[1],{provider:'cybershoke',mode:'DM',tier:'Private',lines:['#2 DM']});
+  await settle();
+  assert.equal(modeOf(b.cards[0]),'guns');
+  assert.equal(b.elements.matches.textContent,'2');
+  assert.equal(b.elements.find.disabled,true);
+  await b.elements.find.onclick();
+  assert(!b.calls.some(c=>c[0]==='dm_join'));
+});

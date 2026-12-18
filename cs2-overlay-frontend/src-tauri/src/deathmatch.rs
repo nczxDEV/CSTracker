@@ -43,16 +43,17 @@ fn cyber_cards(response: &Value) -> Result<Vec<Value>, String> {
         .ok_or("Unsupported CYBERSHOKE catalog")?;
     let locations = modules["servers_locations"]["data"].as_array();
     let mut cards = Vec::new();
-    for mode in ["DM", "MULTICFGDM", "PISTOLDM", "HSDM", "AWPDM", "AIMDM"] {
+    let mut seen = std::collections::HashSet::new();
+    for mode in ["PRODM", "DMPRO", "PRIVATEDM", "DMPRIVATE", "MULTICFGDM", "DM", "PISTOLDM", "HSDM", "AWPDM", "AIMDM"] {
         let Some(categories) = modes.get(mode).and_then(Value::as_object) else {
             continue;
         };
-        for server in categories.values().filter_map(Value::as_array).flatten() {
+        for (group,server) in categories.iter().flat_map(|(name, rows)| rows.as_array().into_iter().flatten().map(move |s|(name,s))) {
             let (Some(host), Some(port)) = (server["ip"].as_str(), server["port"].as_u64()) else {
                 continue;
             };
             let ip = format!("{host}:{port}");
-            if address(&ip).is_err() {
+            if address(&ip).is_err() || !seen.insert(ip.clone()) {
                 continue;
             }
             let location = locations.and_then(|rows| {
@@ -66,8 +67,9 @@ fn cyber_cards(response: &Value) -> Result<Vec<Value>, String> {
                 .and_then(|row| row["city"].as_str())
                 .or_else(|| server["location"].as_str());
             let label = format!("#{} {mode}", server["num"].as_u64().unwrap_or(0));
+            let tier = cyber_tier(mode,group,server);
             cards.push(json!({
-                "ip": ip, "provider": "cybershoke", "mode": mode,
+                "ip": ip, "provider": "cybershoke", "mode": mode, "tier":tier,
                 "map": server["map"], "region": region, "city": city,
                 "lines": [label, server["category"].as_str().unwrap_or("")],
                 "slots_configured": server["maxplayers"], "faceit_avg": server["faceit_avg"],
@@ -76,6 +78,16 @@ fn cyber_cards(response: &Value) -> Result<Vec<Value>, String> {
         }
     }
     Ok(cards)
+}
+
+fn cyber_tier(mode:&str, group:&str, server:&Value) -> Option<&'static str> {
+    let labels = format!("{} {} {} {}", mode, group, server["category"], server["name_alt"]).to_uppercase();
+    let tokens:Vec<_> = labels.split(|c:char| !c.is_ascii_alphanumeric()).collect();
+    if matches!(mode,"PRODM"|"DMPRO") || tokens.contains(&"PRO") || server["is_pro"]==true {
+        Some("PRO")
+    } else if matches!(mode,"PRIVATEDM"|"DMPRIVATE") || tokens.contains(&"PRIVATE") || server["is_private"]==true {
+        Some("Private")
+    } else { None }
 }
 
 async fn fetch_cyber_cards() -> Result<Vec<Value>, String> {
@@ -237,6 +249,31 @@ async fn cyber_details(endpoint: SocketAddr) -> Result<Value, String> {
     .await
 }
 
+// Saved addresses do not extend the UDP allow-list. Only ask CYBERSHOKE itself.
+#[tauri::command]
+pub async fn dm_club_card(ip:String) -> Result<Value,String> {
+    let endpoint=address(&ip)?;
+    let response=cyber_details(endpoint).await?;
+    let server=&response["data"]["server"];
+    let mode=server["mode"].as_str().unwrap_or("");
+    if server["ip"]!=endpoint.ip().to_string() || server["port"].as_u64()!=Some(endpoint.port() as u64)
+        || !matches!(mode,"DM"|"MULTICFGDM"|"PISTOLDM"|"HSDM"|"AWPDM"|"AIMDM"|"PRODM"|"DMPRO"|"DMPRIVATE"|"PRIVATEDM")
+        || server["map"].as_str().unwrap_or("").is_empty() {
+        return Err("This address is not visible as a CYBERSHOKE DM server.".into());
+    }
+    let levels:Vec<_>=response["data"]["players"]["list"].as_array().into_iter().flatten()
+        .filter_map(|row|row["faceit_level"].as_u64()).filter(|n|(1..=10).contains(n)).collect();
+    let average=(levels.len()>=2).then(|| (levels.iter().sum::<u64>() as f64/levels.len() as f64).round() as u64);
+    Ok(json!({"ip":ip,"provider":"cybershoke","mode":mode,"map":server["map"],"faceit_avg":average,
+        "lines":[format!("#{} {mode}",server["num"].as_u64().unwrap_or_default())],"clubOnly":true,
+        "slots_configured":server["max_players"],"live":{"freshness":"fresh","age_seconds":0,"server_current_users":server["players"]}}))
+}
+
+#[tauri::command]
+pub async fn dm_open_club(app:AppHandle) -> Result<(),String> {
+    app.opener().open_url("https://cybershoke.net/cs2/servers/dm",None::<&str>).map_err(|e| e.to_string())
+}
+
 async fn cyber_players(endpoint: SocketAddr) -> Result<Value, String> {
     let response = cyber_details(endpoint).await?;
     let rows = response
@@ -253,7 +290,11 @@ async fn cyber_players(endpoint: SocketAddr) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn dm_players(ip: String) -> Result<Value, String> {
+pub async fn dm_players(ip: String, club:Option<bool>) -> Result<Value, String> {
+    if club==Some(true) {
+        dm_club_card(ip.clone()).await?;
+        return cyber_players(address(&ip)?).await;
+    }
     let (a, cyber) = allowed(&ip).await?;
     if cyber {
         return cyber_players(a).await;
@@ -268,7 +309,14 @@ pub async fn dm_players(ip: String) -> Result<Value, String> {
     }).await.map_err(|error| error.to_string())?
 }
 #[tauri::command]
-pub async fn dm_join(app: AppHandle, ip: String, min_free: u8) -> Result<(), String> {
+pub async fn dm_join(app: AppHandle, ip: String, min_free: u8, club:Option<bool>) -> Result<(), String> {
+    if club==Some(true) {
+        let card=dm_club_card(ip.clone()).await?;
+        let slots=card["slots_configured"].as_u64().ok_or("Unknown capacity")?;
+        let players=card["live"]["server_current_users"].as_u64().ok_or("Unknown population")?;
+        if slots.saturating_sub(players)<u64::from(min_free.max(1)) { return Err("Not enough free slots".into()); }
+        return app.opener().open_url(format!("steam://connect/{}",address(&ip)?),None::<&str>).map_err(|e|e.to_string());
+    }
     let (a, cyber) = allowed(&ip).await?;
     let (slots, players) = if cyber {
         let details = cyber_details(a).await?;
@@ -317,6 +365,12 @@ pub async fn open_deathmatch(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn identify_explicit_club_labels_only() {
+        assert_eq!(cyber_tier("DM","16 SLOTS",&json!({"faceit_avg":10,"prime":1})),None);
+        assert_eq!(cyber_tier("DM","PRO",&json!({})),Some("PRO"));
+        assert_eq!(cyber_tier("DM","",&json!({"name_alt":"DM [Private]"})),Some("Private"));
+    }
     #[test]
     fn pracc_catalog_filters_and_preserves_unknown_stats() {
         let server = json!({"Address":"8.8.8.8:27015","Game":"cs2","Mode":"dm;multi_pmr",

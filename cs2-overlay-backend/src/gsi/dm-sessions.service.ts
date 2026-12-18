@@ -1,4 +1,5 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BasicSession } from './dm-basic';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { LinkedAccountsService } from '../auth/linked-accounts.service';
@@ -20,11 +21,18 @@ type Candidate = {
   levelSum:number; levelCount:number; sampledAt:number; rosterAvg?:number; rated?:number; rosterSize?:number;
   nextSteam:number; nextRoster:number; resolving:boolean; enriching:boolean; lastSave?:number;
 };
-type Join = {ip:string; owner:string; at:number; previous?:string; server?:DmServer};
+type Join = {id:string; ip:string; owner:string; at:number; previous?:string; server?:DmServer};
 
 @Injectable()
 export class DmSessions implements OnModuleInit, OnModuleDestroy {
   private active?: Candidate;
+  private basic?: BasicSession;
+  private polling=false;
+  private nextBasic=0;
+  private generation=0;
+  private stoppedIp?:string;
+  private lastAddressCheck=0;
+  private signal='idle';
   private pending?: Join;
   private timer?: ReturnType<typeof setInterval>;
   private received = 0;
@@ -37,35 +45,155 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
     private faceit:FaceitClient) {}
 
   onModuleInit() {
-    this.timer = setInterval(()=>this.expire(),5000);
+    this.timer = setInterval(()=>void this.pollBasic().catch(()=>{this.signal='unavailable';}),5000);
     this.timer.unref();
   }
-  onModuleDestroy() { clearInterval(this.timer); }
+  onModuleDestroy() { clearInterval(this.timer); this.generation++; }
   private owner() { return this.accounts.getPublicView('steam')?.providerUserId; }
   private expire() {
     const now = Date.now();
     if (this.active && now-this.active.last > timeout) this.finish('Signal ended');
     if (this.pending && now-this.pending.at > 150_000) this.pending=undefined;
-    if (this.active || this.pending) {
+    if (this.basic && now-this.basic.last>90000) this.finishBasic('Signal ended');
+    if (this.basic?.source==='confirmed' && now-this.basic.started>=3*3600000) {
+      this.basic.last=this.basic.started+3*3600000;
+      this.finishBasic('Timer limit');
+    }
+    if (this.active || this.pending || this.basic) {
       const owner=this.owner();
+      if (this.basic && this.basic.owner!==owner) this.finishBasic('Account changed');
       if (this.active && this.active.owner!==owner) this.finish('Account changed');
       if (this.pending?.owner!==owner) this.pending=undefined;
     }
   }
 
-  // A Finder request is only a short-lived hint. No rows until the local game supplies stats.
+  // A Finder click alone does not establish that the user actually joined.
   join(ip?:string) {
     this.expire();
     const owner=this.owner();
     if (!owner || !validAddress(ip)) return {armed:false};
-    const hint:Join={ip,owner,at:Date.now(),previous:this.active?.id};
+    this.nextBasic=0;
+    this.stoppedIp=undefined;
+    const hint:Join={id:randomUUID(),ip,owner,at:Date.now(),previous:this.active?.id};
     this.pending=hint;
-    void this.providers.find(ip).then(server=>{
+    void this.providers.find(ip,owner).then(server=>{
       if (this.pending!==hint || owner!==this.owner()) return;
       hint.server=server;
       if (this.active) this.matchHint(this.active);
     }).catch(()=>{});
     return {armed:true};
+  }
+
+  private saveBasic(s:BasicSession, reason?:string) {
+    if (s.last<=s.started) return;
+    this.db.connection.prepare(
+      'INSERT INTO dm_sessions(id,owner,started,snapshot) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot'
+    ).run(s.id,s.owner,s.started,JSON.stringify(s.snapshot(reason)));
+  }
+
+  private finishBasic(reason:string) {
+    if (!this.basic) return;
+    this.saveBasic(this.basic,reason);
+    this.basic=undefined;
+    this.generation++;
+  }
+
+  // Independent of the Finder window. Never infer a player from a display name.
+  async pollBasic() {
+    this.expire();
+    const now=Date.now();
+    if (this.polling || this.active || now<this.nextBasic || (this.received && now-this.received<=timeout)) return;
+    const owner=this.owner();
+    if (!owner) { this.signal='idle'; this.stoppedIp=undefined; return; }
+    if (this.basic?.manualOnly) {
+      this.basic.last=now;
+      this.saveBasic(this.basic);
+      this.nextBasic=now+15000;
+      return;
+    }
+    const key=this.settings.getSteamApiKey();
+    if (!key && this.basic?.source!=='confirmed') { this.signal='no-key'; return; }
+    this.polling=true;
+    const version=this.generation;
+    const valid=()=>version===this.generation && owner===this.owner();
+    this.nextBasic=now+(this.basic || this.pending ? 15000 : 45000);
+    try {
+      const profile=key ? await this.steam.getPlayerSummary(owner).catch(()=>null) : null;
+      if (!valid()) return;
+      const verified=profile?.steamid===owner;
+      const inGame=verified && String(profile.gameid)==='730';
+      const ip=inGame && validAddress(profile.gameserverip)?profile.gameserverip:undefined;
+      if (verified && ip!==this.stoppedIp) this.stoppedIp=undefined;
+      if (ip && ip===this.stoppedIp) { this.signal='stopped'; return; }
+      if (ip && this.basic && ip!==this.basic.server.ip) {
+        this.finishBasic('Server changed'); this.nextBasic=0; return;
+      }
+      const manual=this.basic?.source==='confirmed';
+      if (!ip && !manual) {
+        this.signal=!verified?'unavailable':inGame?'hidden':'idle';
+        if (verified && this.basic) this.finishBasic(inGame?'Server no longer visible':'Disconnected');
+        return;
+      }
+      if (manual && verified && profile.gameid && !inGame) { this.finishBasic('Game changed'); return; }
+      const server=await this.providers.find(ip || this.basic!.server.ip, owner);
+      if (!valid()) return;
+      if (!server) { this.signal='unknown'; return; }
+      if (this.basic && this.basic.server.map!==server.map) {
+        this.finishBasic('Map changed'); this.nextBasic=0; return;
+      }
+      const b=this.basic??=new BasicSession(owner,server,'steam');
+      this.nextBasic=Date.now()+15000;
+      if (ip) b.source='steam';
+      b.observe(server);
+      if (this.pending?.ip===server.ip) this.pending=undefined;
+      this.signal='recording';
+      this.saveBasic(b);
+      if (server.provider==='CYBERSHOKE') {
+        const rows=await this.providers.scoreboard(server).catch(()=>null);
+        if (!valid() || this.basic!==b || !rows) return;
+        b.updateBoard(rows);
+        this.saveBasic(b);
+      }
+    } finally { this.polling=false; }
+  }
+
+  control(input:{id?:string; action?:string; name?:string; at?:number; kills?:number; deaths?:number; headshots?:number|null}) {
+    this.expire();
+    const owner=this.owner(), b=this.basic, hint=this.pending;
+    if (!owner || !input || typeof input.id!=='string') throw new BadRequestException('Link Steam and choose a session.');
+    if (input.action==='timer' && (this.active || b)) throw new BadRequestException('Finish the current session first.');
+    if (input.action==='timer' && this.received && Date.now()-this.received<=timeout)
+      throw new BadRequestException('GSI is active. Check My sessions before starting a timer.');
+    if (input.action==='timer' && this.providers.club(owner).some(row=>row.ip===input.id)) {
+      this.generation++;
+      this.basic=new BasicSession(owner,{ip:input.id,provider:'CYBERSHOKE',city:'',level:null,map:''},'confirmed',true);
+      this.pending=undefined;
+      this.nextBasic=0;
+      this.signal='recording';
+    } else if (input.action==='start' && hint?.server && hint.id===input.id && !this.active && !b) {
+      this.generation++;
+      this.basic=new BasicSession(owner,hint.server,'confirmed');
+      this.pending=undefined;
+      this.nextBasic=0;
+      this.signal='recording';
+    } else if (input.action==='stop' && b?.id===input.id) {
+      this.stoppedIp=b.server.ip;
+      b.last=Date.now();
+      this.finishBasic('Stopped manually'); this.signal='stopped';
+    } else if (input.action==='identify' && b?.id===input.id && typeof input.name==='string' && typeof input.at==='number') {
+      if (!b.select(input.name,input.at)) throw new BadRequestException('Roster changed. Choose your row again.');
+      this.saveBasic(b);
+    } else if (input.action==='score' && input.id!==b?.id && input.id!==this.active?.id) {
+      const row=this.db.connection.prepare('SELECT snapshot FROM dm_sessions WHERE owner=? AND id=?').get(owner,input.id) as {snapshot:string}|undefined;
+      const saved=row && JSON.parse(row.snapshot);
+      const kills=count(input.kills), deaths=count(input.deaths), headshots=count(input.headshots);
+      if (saved?.tracking!=='basic' || kills===null || deaths===null || kills>99999 || deaths>99999 ||
+          (input.headshots!=null && (headshots===null || headshots>kills)))
+        throw new BadRequestException('Check your kills, deaths and headshots.');
+      Object.assign(saved,{kills,deaths,headshots,statsSource:'manual',scoreAt:null,scoreSeconds:null,partial:true});
+      this.db.connection.prepare('UPDATE dm_sessions SET snapshot=? WHERE owner=? AND id=?').run(JSON.stringify(saved),owner,input.id);
+    } else throw new BadRequestException('This session has changed. Refresh and try again.');
+    return this.history();
   }
 
   private matchHint(s:Candidate) {
@@ -74,6 +202,40 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
       hint.server.map!==mapKey(s.map) || Date.now()-hint.at>150_000 ||
       s.started<hint.at-3000 || /competitive|premier|wingman|retake/i.test(s.mode)) return;
     this.bind(s,hint.server,'finder');
+  }
+
+  private checkPublic(ip?:string):asserts ip is string {
+    if (!validAddress(ip)) throw new BadRequestException('Enter a public IPv4 address with port.');
+    const [a,b]=ip.split(':')[0].split('.').map(Number);
+    if (!a || a===10 || a===127 || a>=224 || (a===192 && b===168) || (a===172 && b>=16 && b<=31) ||
+        (a===169 && b===254) || (a===100 && b>=64 && b<=127)) throw new BadRequestException('Only public server addresses are supported.');
+  }
+
+  // Only prefill the local form. Contact CYBERSHOKE after explicit confirmation.
+  async currentServer() {
+    const owner=this.owner();
+    if (!owner || !this.settings.getSteamApiKey()) throw new BadRequestException('Link Steam and set a Steam Web API key first.');
+    if (Date.now()-this.lastAddressCheck<15000) throw new BadRequestException('Wait 15 seconds before checking again.');
+    this.lastAddressCheck=Date.now();
+    const profile=await this.steam.getPlayerSummary(owner).catch(()=>null);
+    if (owner!==this.owner() || profile?.steamid!==owner || String(profile.gameid)!=='730' || !profile.gameserverip)
+      throw new BadRequestException('Steam did not show a CS2 address. Paste the address from CYBERSHOKE.');
+    this.checkPublic(profile.gameserverip);
+    return {ip:profile.gameserverip as string};
+  }
+
+  club(input:{ip?:string;tier?:string}) {
+    const owner=this.owner(),ip=input?.ip,tier=input?.tier;
+    if (!owner) throw new BadRequestException('Link Steam to save servers.');
+    this.checkPublic(ip);
+    if (tier==='remove') this.db.connection.prepare('DELETE FROM dm_club WHERE owner=? AND ip=?').run(owner,ip);
+    else {
+      if (tier!=='PRO' && tier!=='Private') throw new BadRequestException('Choose a server type.');
+      const entries=this.providers.club(owner);
+      if (entries.length>=12 && !entries.some(entry=>entry.ip===ip)) throw new BadRequestException('Remove a saved address first (12 maximum).');
+      this.db.connection.prepare('INSERT INTO dm_club(owner,ip,tier) VALUES(?,?,?) ON CONFLICT(owner,ip) DO UPDATE SET tier=excluded.tier').run(owner,ip,tier);
+    }
+    return this.history();
   }
 
   private bind(s:Candidate, server:DmServer, source:Source) {
@@ -89,7 +251,7 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
     this.save(s);
   }
 
-  // Independent of the Finder window. Check Steam only while local CS2 packets arrive.
+  // When GSI is active it owns the scoreboard and Steam checks.
   private async resolve(s:Candidate) {
     const now=Date.now();
     if (s.resolving || now<s.nextSteam) return;
@@ -115,7 +277,7 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
       const hint=this.pending;
       const address=ip || s.server?.ip || (hint?.previous!==s.id ? hint?.ip : undefined);
       if (!address) return;
-      const server=await this.providers.find(address);
+      const server=await this.providers.find(address,s.owner);
       if (s!==this.active || !server || mapKey(s.map)!==server.map) return;
       if (!ip && !s.server) {
         if (hint && hint===this.pending) hint.server=server;
@@ -162,23 +324,29 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
 
   ingest(state:GsiState, sender:unknown, headshots:unknown, activity:unknown) {
     this.expire();
+    this.generation++;
     const now=this.received=Date.now();
     const owner=this.owner(), p=state.localPlayer, m=state.map;
     const wasPractice=!!this.active?.server;
     if (!owner || sender!==owner) {
+      this.finishBasic('Account changed');
       this.finish('Account changed');
       this.status=owner?'different-account':'unlinked';
       return false;
     }
     if (!m.name || activity==='menu') {
+      this.finishBasic('Disconnected');
       this.finish('Disconnected');
       this.status='ready';
       return wasPractice;
     }
+    if (this.basic && (this.basic.server.map!==mapKey(m.name) || /competitive|premier|wingman|retake/i.test(m.mode||'')))
+      this.finishBasic('Map changed');
     if (this.active && (this.active.map!==m.name || this.active.mode!==m.mode)) this.finish('Map changed');
     const over=m.phase==='gameover';
     const kills=count(p?.kills), deaths=count(p?.deaths), hs=count(headshots);
     if (!p || p.steamId!==owner || kills==null || deaths==null || !p.team || activity==='spectating') {
+      if (over || activity==='spectating') this.finishBasic(over?'Game over':'Spectating');
       if (over) this.finish('Game over');
       this.status='waiting-player';
       return wasPractice;
@@ -194,6 +362,12 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
         samples:0,kills,deaths,assists:null,score:null,hs:hs!=null && hs<=kills?hs:null,
         lastHS:hs,partial:kills>0 || deaths>0,rounds:m.round,
         levelSum:0,levelCount:0,sampledAt:0,nextSteam:0,nextRoster:0,resolving:false,enriching:false};
+      const b=this.basic;
+      if (b) {
+        Object.assign(s,{id:b.id,started:b.started,samples:1,server:b.server,source:b.source==='steam'?'steam':'finder',
+          sampledAt:b.sampledAt,levelCount:b.levelCount,levelSum:b.levelSum,partial:true});
+        this.basic=undefined;
+      }
     } else {
       if (hs!=null && s.lastHS!=null && s.hs!=null) {
         const reset=hs<s.lastHS || (m.round!=null && s.rounds!=null && m.round>s.rounds);
@@ -232,7 +406,7 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
 
   private snapshot(s:Candidate) {
     return {id:s.id,started:s.started,ended:s.last,reason:s.end||'Tracker stopped',
-      map:s.map,provider:s.server!.provider,city:s.server!.city,source:s.source,partial:s.partial,
+      map:s.map,provider:s.server!.provider,city:s.server!.city,source:s.source,partial:s.partial,tracking:'gsi',statsSource:'gsi',
       kills:s.kills,deaths:s.deaths,assists:s.assists,score:s.score,headshots:s.hs,
       faceit:s.levelCount?s.levelSum/s.levelCount:s.rosterAvg??null,
       samples:s.levelCount,rated:s.rated,rosterSize:s.rosterSize};
@@ -253,10 +427,14 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
     const owner=this.owner();
     if (!owner) return {status:'unlinked',history:[]};
     const s=this.active;
-    const active=s?.server ? this.snapshot(s) : null;
+    const active=s?.server ? this.snapshot(s) : this.basic?.snapshot()??null;
     const rows=this.db.connection.prepare('SELECT snapshot FROM dm_sessions WHERE owner=? AND id<>? ORDER BY started DESC LIMIT 100')
       .all(owner,active?.id || '') as {snapshot:string}[];
     const status=active?'tracking':this.pending?'joining':Date.now()-this.received>timeout?'waiting':this.status;
-    return {status, steamKey:!!this.settings.getSteamApiKey(),active,history:rows.map(r=>JSON.parse(r.snapshot))};
+    const hint=this.pending;
+    return {status, steamKey:!!this.settings.getSteamApiKey(),active,signal:this.signal,club:this.providers.club(owner),
+      choices:this.basic?.choices(), pending:hint?.server && !this.active && !this.basic ?
+        {id:hint.id,map:hint.server.map,provider:hint.server.provider}:undefined,
+      history:rows.map(r=>JSON.parse(r.snapshot))};
   }
 }

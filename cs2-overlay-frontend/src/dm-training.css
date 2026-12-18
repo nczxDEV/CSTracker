@@ -1,0 +1,126 @@
+.dm-btn,.club-tag,.reset-training {
+  border-radius:var(--control);
+  background:color-mix(in srgb,var(--accent) 10%,transparent);
+  color:var(--accent);
+  border:1px solid color-mix(in srgb,var(--accent) 24%,transparent);
+  padding:8px 14px;
+  font-size:13px;
+  white-space:nowrap;
+}
+.dm-btn:hover,.reset-training:hover { background:var(--accent); color:#101625 }
+.club-tag { padding:2px 6px; margin-left:8px; font-size:10px; text-transform:uppercase; vertical-align:middle }
+#club-panel { padding:var(--inset); border-bottom:1px solid var(--edge); background:linear-gradient(110deg,color-mix(in srgb,var(--accent) 7%,transparent),transparent) }
+.club-head,#club-form,.club-entry,.training-heading,.training-filters,.training-card header,#dm-controls,.score-fields {
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+}
+.club-head,.training-heading,.training-card header { justify-content:space-between }
+.club-head h2,.training-heading h2,.training-card h3 { margin:0; letter-spacing:-.03em }
+.club-head h2,.training-heading h2 { font-size:22px }
+.club-head p,.training-heading p,.training-card p,.training-note,#club-message,.club-entry small,#dm-controls,#score-caption {
+  font-size:13px; color:var(--muted); margin:4px 0;
+}
+.club-head p { max-width:76ch }
+#club-form { margin-top:14px }
+#club-ip,#dm-score-form input {
+  background:#080e1a88; border:1px solid var(--edge); height:40px;
+  border-radius:var(--control); padding:0 12px; color:var(--ink);
+}
+#club-ip { flex:1 1 190px; max-width:390px }
+.club-entry { padding:10px 0; border-top:1px solid var(--edge); font-size:13px }
+.club-entry b,.club-entry button { color:var(--accent) }
+.club-entry button { margin-left:auto }
+#dm-score-dialog { width:min(460px,94vw); background-color:var(--scene-base,#101923) }
+.score-fields { margin-top:20px }
+.score-fields label { flex:1 1 100px; color:var(--muted) }
+#dm-score-form input { width:100%; display:block; margin-top:6px }
+#score-error,#dm-feedback { color:#ffac98; font-size:13px }
+#dm-controls { padding:12px var(--inset); margin-bottom:12px; background:var(--surface); border:1px solid var(--edge); border-radius:var(--radius) }
+#dm-controls span { flex:1 1 230px; overflow-wrap:anywhere }
+#dm-player { max-width:210px }
+.session-hero .dm-btn { margin-top:12px }
+.training-heading { margin:24px 0 16px }
+.training-filters { gap:8px }
+.training-filters select { max-width:162px; font-size:12px; height:36px }
+#training-content { display:grid; gap:16px; grid-template-columns:minmax(0,1fr) }
+.training-card,.training-overview {
+  min-width:0; padding:20px var(--inset);
+  border:1px solid var(--edge); border-radius:var(--radius); background:var(--surface);
+}
+.training-card header { margin-bottom:16px; gap:5px }
+.training-card h3 { font-size:16px; font-weight:650 }
+.training-card small,.training-overview small { color:var(--muted); font-size:12px }
+.training-overview {
+  display:grid; grid-template-columns:repeat(5,1fr);
+  background:linear-gradient(105deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent 40%),var(--surface);
+}
+.training-overview > div { display:grid; gap:1px; align-content:start }
+.training-overview > div+div { border-left:1px solid var(--edge); padding-left:clamp(12px,2.4vw,36px) }
+.training-overview span { font-size:12px; font-weight:600 }
+.training-overview strong { font-size:clamp(21px,2.3vw,34px); letter-spacing:-.045em }
+.training-overview > div:first-child strong { color:var(--accent) }
+.training-plots { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr); gap:16px }
+.training-trend { display:flex; flex-direction:column; justify-content:space-between }
+.training-trend p { margin:auto 0 }
+.training-trend svg { display:block; width:100%; height:auto; color:var(--accent); stroke:none; overflow:visible; margin:auto }
+.training-trend svg line { stroke:var(--edge); stroke-width:1 }
+.training-trend svg text { fill:var(--muted); font-size:12px }
+.training-trend circle { cursor:pointer; stroke:var(--scene-base,#111923); fill:currentColor; stroke-width:1.75 }
+.training-trend circle:hover,.training-trend circle:focus { fill:var(--ink); stroke:currentColor; stroke-width:3 }
+.trend-info { color:var(--accent); align-self:flex-end; padding-top:10px; font-size:12px }
+.training-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; font-size:12px; text-align:center; color:var(--muted) }
+.training-days button { border-radius:5px; min-height:29px; font-size:12px; font-weight:600 }
+.training-days.dense { grid-template-columns:repeat(14,minmax(0,1fr)); gap:3px }
+.training-days.dense span { display:none }
+.training-days.dense button { font-size:10px; min-height:24px }
+[data-heat=off] { --heat:var(--edge) }
+[data-heat=time] { --heat:color-mix(in srgb,var(--muted) 32%,transparent) }
+[data-heat=low] { --heat:#f88b6d59 }
+[data-heat=mid] { --heat:color-mix(in srgb,var(--accent) 38%,transparent) }
+[data-heat=high] { --heat:var(--accent) }
+.training-days button { background:var(--heat); color:var(--ink) }
+.training-days [data-heat=high] { color:#0a1322 }
+.training-legend { display:flex; justify-content:center; gap:12px; margin-top:16px; color:var(--muted); font-size:11px }
+.training-legend span:before { content:''; display:inline-block; width:10px; height:10px; margin-right:4px; background:var(--heat); border-radius:3px }
+.training-levels { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:7px }
+.training-levels button { position:relative; border:1px solid var(--edge); border-radius:var(--control); overflow:hidden; padding:12px 0 15px; background:#0b0f1b33; display:grid; justify-items:center; gap:3px }
+.training-levels button:after { content:''; position:absolute; bottom:0; left:0; background:var(--accent); width:var(--level-fill); height:3px }
+.training-levels img { width:29px }
+.training-levels b { font-size:13px }
+.training-levels small { font-size:11px; font-weight:400 }
+:is(.training-days,.training-levels) button:is([aria-pressed=true],:hover):enabled { outline:2px solid var(--ink); outline-offset:1px }
+.training-scroll { overflow:auto; max-height:460px }
+.training-table table { width:100%; border-collapse:collapse; font-size:12px; white-space:nowrap }
+.training-table :is(th,td) { text-align:right; padding:11px 8px; border-bottom:1px solid var(--edge) }
+.training-table :is(th,td):is(:nth-child(-n+3),:last-child) { text-align:left }
+.training-table th { position:sticky; top:0; background:var(--scene-base,#111923); color:var(--muted); font-size:11px }
+.training-table :is(th[aria-sort],button:hover,td:nth-child(8)) { color:var(--accent) }
+.training-table td:nth-child(8) { font-weight:750 }
+.training-table tbody tr:hover { background:var(--edge) }
+.training-table td:last-child { color:var(--muted) }
+.themed :is(.training-card,.training-overview,.session-hero,#dm-controls,#club-panel) {
+  background:linear-gradient(120deg,color-mix(in srgb,var(--scene-secondary) 10%,transparent),transparent 60%),var(--surface);
+}
+.themed :is(.training-card h3,.training-heading h2,.training-overview strong,.club-head h2) { font-family:var(--heading,inherit) }
+.themed.theme-glass :is(.training-card,.training-overview,.session-hero,#dm-controls) { backdrop-filter:blur(20px) }
+.themed .training-days [data-heat=high] { color:var(--night) }
+.reset-training { padding:5px 9px; font-size:12px }
+@media(max-width:1050px){
+  .training-levels { grid-template-columns:repeat(5,minmax(0,1fr)) }
+  .bar,.practice-nav { flex-wrap:wrap }
+  .training-overview small { font-size:11px }
+  .practice-nav { gap:4px 16px }
+}
+@media(max-width:850px){
+  .training-plots { grid-template-columns:minmax(0,1fr) }
+  .training-overview { grid-template-columns:repeat(3,1fr); gap:14px }
+  .training-overview > div+div { border:0; padding:0 }
+  .practice-nav { font-size:12px }
+  #dm-pulse { margin:0 }
+}
+@media(max-width:540px){
+  .training-levels { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .training-overview { grid-template-columns:repeat(2,1fr) }
+  .training-filters select { max-width:130px }
+  .training-days.dense { grid-template-columns:repeat(7,minmax(0,1fr)) }
+  .training-legend { gap:7px }
+}

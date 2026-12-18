@@ -60,6 +60,7 @@
     <p><small id="hq-freshness"></small></p><button id="hq-refresh">Refresh online</button></div></details>
 
     <div id="hq-cards" class="hq-cards"></div>
+    <section class="hq-section" id="hq-leetify" aria-label="Leetify performance" hidden></section>
 
     <section class="hq-section hq-match-section"><div class="hq-section-heading"><h2>Matches</h2><small id="hq-match-count"></small></div><div id="hq-matches" class="hq-scroll"></div><button id="hq-more" hidden>Show more matches</button></section>
 

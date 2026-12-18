@@ -6,6 +6,7 @@
   <title>CS Tracker · Deathmatch Finder</title>
   <link rel="stylesheet" href="deathmatch.css">
   <link rel="stylesheet" href="dm-sessions.css">
+  <link rel="stylesheet" href="dm-training.css">
   <link rel="stylesheet" href="deathmatch-intro.css">
   <link rel="stylesheet" href="appearance.css">
   <link rel="stylesheet" href="deathmatch-themes.css">
@@ -32,9 +33,12 @@
   <nav class="practice-nav" aria-label="Practice">
     <button class="chip" id="dm-browse" aria-pressed="true" aria-controls="dm-servers">Servers</button>
     <button class="chip" id="dm-history" aria-pressed="false" aria-controls="dm-sessions">My sessions</button>
+    <button class="chip" id="dm-training" aria-pressed="false" aria-controls="dm-analytics">Training Analytics</button>
     <button id="dm-pulse" aria-live="polite" type="button">Checking tracker…</button>
   </nav>
   <section id="dm-sessions" hidden aria-label="Personal deathmatch history">
+    <div id="dm-feedback" role="status"></div>
+    <div id="dm-controls"></div>
     <article class="session-hero" id="session-hero"></article>
     <div class="session-caption"><h2>Session history</h2>
       <select id="session-filter" aria-label="Filter by provider">
@@ -44,11 +48,23 @@
     <div id="session-summary"></div>
     <div id="session-history"></div>
     <details class="session-info"><summary>How tracking works</summary>
-      <p>Link Steam under Account and follow Setup &amp; GSI in the Control Panel. Keep CS Tracker running, even in the tray. Join from this Finder for the most reliable detection.</p>
-      <p>Finder sessions use a recent join request plus your Steam ID, the map and CS2 stats. External joins require a Steam Web API key and a visible server address matching a supported provider. A map change, score reset, disconnect or 45 seconds without data ends a session.</p>
-      <p>Time runs from the first to last observed player packet. Kills, deaths, assists and score are CS2 counters. HS counts observed headshot kills. Lobby level averages provider snapshots or uses a sample of Steam-linked FACEIT levels when available. A dash means no reliable data.</p>
+      <p>Link Steam in Account and keep CS Tracker running. Without GSI, automatic tracking uses a Steam Web API key and a visible CS2 server address. The timer estimates time between observations, including idle time. If the address is hidden, join from the Finder, confirm your arrival and stop the timer when you leave.</p>
+      <p>CYBERSHOKE publishes names without Steam IDs. Select your row once per session. The last observed scoreboard may miss your final kills. If the name disappears, duplicates or resets, updates pause. Add or correct scores in the recap. PRACC and WarmupServer support time tracking and manual scores.</p>
+      <p>GSI takes priority when available. It supplies your own CS2 counters and observed headshots. A map change, reset, disconnect or 45 seconds without GSI ends the recording. A dash means unavailable.</p>
       <p>The latest 100 sessions are shown for your linked account. History stays on this PC. With a FACEIT API key, CS Tracker can check up to 32 roster Steam IDs against FACEIT when the provider omits the lobby average.</p>
     </details>
+  </section>
+  <section id="dm-analytics" hidden aria-label="Training Analytics">
+    <div class="training-heading">
+      <div><h2>Training Analytics</h2><p id="training-sample"></p></div>
+      <div class="training-filters">
+        <select id="training-period" aria-label="Training period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
+        <select id="training-provider" aria-label="Training provider"><option value="">All providers</option><option>CYBERSHOKE</option><option>WarmupServer</option><option>PRACC</option></select>
+        <select id="training-map" aria-label="Training map"><option value="">All maps</option></select>
+        <select id="training-source" aria-label="Stats source"><option value="">All sources</option><option value="gsi">GSI</option><option value="provider">CYBERSHOKE board</option><option value="manual">Manual</option><option value="timer">Time only</option></select>
+      </div>
+    </div>
+    <div id="training-content"></div>
   </section>
   <section class="browser" id="dm-servers" aria-label="Server browser">
     <div class="bar">
@@ -56,6 +72,7 @@
         <button class="chip" data-provider="" aria-pressed="true" type="button">All servers</button>
         <button class="chip" data-provider="warmup" aria-pressed="false" type="button">WarmupServer</button>
         <button class="chip" data-provider="cybershoke" aria-pressed="false" type="button">CYBERSHOKE</button>
+        <button class="chip" data-provider="club" aria-pressed="false" type="button">PRO &amp; Private</button>
         <button class="chip" data-provider="pracc" aria-pressed="false" type="button">PRACC</button>
       </div>
       <div class="sync">
@@ -64,6 +81,18 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg>
         </button>
       </div>
+    </div>
+    <div id="club-panel" hidden>
+      <div class="club-head"><div><h2>CYBERSHOKE · PRO &amp; Private</h2>
+        <p>Sign in on CYBERSHOKE to check access. Paste a DM address or use Steam while playing. Choose Private for points-based access. Your labels do not grant access.</p></div>
+        <button id="club-open" class="dm-btn">Open CYBERSHOKE ↗</button></div>
+      <form id="club-form">
+        <input id="club-ip" type="text" aria-label="CYBERSHOKE server address" maxlength="80" placeholder="connect IP:port" autocomplete="off" required>
+        <button id="club-current" type="button" class="dm-btn">Use current server</button>
+        <select id="club-tier" aria-label="Server access"><option>Private</option><option>PRO</option></select>
+        <button class="dm-btn">Save server</button>
+      </form>
+      <div id="club-message" role="status"></div><div id="club-saved"></div>
     </div>
     <div class="filters" role="group" aria-label="Server filters">
       <label class="search">
@@ -97,6 +126,19 @@
   </section>
   <p class="note" id="dm-browser-note">Ping updates automatically. Quick join checks the ping limit and free slots. Some slots may require VIP access.</p>
 </main>
+<dialog id="dm-score-dialog" aria-labelledby="score-title">
+  <form id="dm-score-form">
+    <h2 id="score-title">Session score</h2>
+    <p id="score-caption"></p>
+    <div class="score-fields">
+      <label>Kills<input type="number" id="dm-kills" min="0" max="99999" required></label>
+      <label>Deaths<input type="number" id="dm-deaths" min="0" max="99999" required></label>
+      <label>Headshots<input type="number" id="dm-hs" min="0" max="99999" placeholder="Optional"></label>
+    </div>
+    <p id="score-error" role="alert"></p>
+    <footer><button class="dm-btn">Save score</button><button type="button" id="score-cancel">Cancel</button></footer>
+  </form>
+</dialog>
 <dialog id="details" aria-labelledby="name">
   <form method="dialog"><button class="action close" aria-label="Close details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button></form>
   <span class="prov" id="detail-provider"></span>
@@ -104,7 +146,8 @@
   <div id="faceit-average" class="faceit-average"></div>
   <p id="player-note" class="note"></p>
   <div id="players"></div>
-  <footer><button class="join" id="join">Join server</button><span id="join-status" role="status"></span></footer>
+  <footer><button class="join" id="join">Join server</button><span id="join-status" role="status"></span>
+    <button id="join-session" class="dm-btn" hidden>My sessions →</button></footer>
 </dialog>
 <div id="dm-intro" class="dm-intro-overlay" role="status" aria-label="Opening Deathmatch Finder">
   <div class="dm-intro-field" aria-hidden="true"></div>
@@ -125,6 +168,7 @@
 <script src="teamspirit-bg.js"></script>
 <script src="settings-store.js"></script>
 <script src="deathmatch-model.js"></script>
+<script src="dm-analytics.js"></script>
 <script src="dm-sessions.js"></script>
 <script src="deathmatch.js"></script>
 </body>

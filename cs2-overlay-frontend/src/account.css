@@ -210,6 +210,25 @@
 }
 .leetify-account-attribution img { height: 28px; display: block; }
 
+/* Linked Steam profile shared by Account and Player HQ */
+#player-hq #hq-leetify[hidden] { display: none; }
+.lt-top { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.lt-top small { flex:1 1 200px; overflow-wrap:anywhere; color:var(--text-secondary); }
+.lt-top img { display:block; height:33px; border-radius:5px; background:#f6f7fc; }
+.lt-top button { background:transparent; color:var(--scene-accent); padding:7px 12px; border:1px solid var(--border-subtle); border-radius:8px; cursor:pointer; }
+.lt-metrics, .lt-groups { display:grid; gap:12px; margin:16px 0; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); }
+.lt-metrics > div { background:rgba(255,255,255,.035); border-radius:9px; padding:12px 15px; }
+.lt-metrics > div:first-child { background:color-mix(in srgb,var(--scene-accent) 11%,transparent); color:var(--scene-accent); }
+.lt-metrics strong { display:block; font-size:22px; margin-top:5px; font-variant-numeric:tabular-nums; }
+.lt-detail summary { cursor:pointer; color:var(--scene-accent); font-weight:600; font-size:13px; }
+.lt-detail[open] summary { margin-bottom:12px; }
+.lt-detail h3 { font-size:14px; margin:6px 0; color:var(--scene-accent); }
+.lt-groups { grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); gap:24px; }
+.lt-groups .leetify-stat-line { gap:8px; }
+.lt-groups .val { white-space:nowrap; }
+.lt-list { max-height:225px; overflow:auto; }
+.lt-list .leetify-rm-rating { min-width:70px; text-align:right; }
+
 /* Player identity: one quiet connection surface, with optional stats below. */
 #tab-account.active{display:block;column-count:1;column-width:auto;flex:0 0 auto;overflow:visible}
 .account-identity-panel{max-width:760px;margin:24px auto;padding:32px;border:1px solid #2b3547;border-radius:16px;background:#10141c;color:#edf2fa;box-sizing:border-box;font-family:Inter,'Segoe UI',sans-serif}

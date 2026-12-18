@@ -33,19 +33,25 @@
   }
   window.addEventListener('cstracker-account-status',event=>acceptStatus(event.detail));
   if(window.CSTrackerAccountStatus)acceptStatus(window.CSTrackerAccountStatus);
-  function show(profile,revealApp=()=>{},offline=false,preview=false){
+  async function specialAccount(id){
+    if(!id || !window.crypto?.subtle)return false;
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));
+    return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')==='0073a3575e15906b6fb3241b46d6ff073bbfc555a52a47a7bab13268e820bb3d';
+  }
+  function show(profile,revealApp=()=>{},offline=false,preview=false,special=false){
     if(!profile){revealApp();return Promise.resolve(false);}
     if(finish)finish();
     const avatar=document.getElementById('welcome-avatar'),name=document.getElementById('welcome-name');
     const variant=normalizeDesign(store.loadSettings().welcomeDesign);
     overlay.dataset.design=variant;
+    overlay.dataset.special=String(special);
     name.textContent=profile.name;
     renderRole(document.getElementById('welcome-role'),roleForName(profile.name));
     const level=faceitLevel(profile.level);
     const icon=document.getElementById('welcome-level');
     icon.src=level?`assets/faceit-levels/level${level}.png`:'assets/faceit-levels/unranked.png';
     document.getElementById('welcome-level-label').textContent=level?`FACEIT level ${level}`:'FACEIT level unavailable';
-    document.getElementById('welcome-source').textContent=offline?'Saved profile · offline':'Your Player HQ is ready.';
+    document.getElementById('welcome-source').textContent=special?'Your job is very important. Take care!':offline?'Saved profile · offline':'Your Player HQ is ready.';
     const fallback=profile.name.trim().slice(0,2).toUpperCase()||'?';avatar.textContent=fallback;
     if(profile.avatar&&/^https:\/\//i.test(profile.avatar)){
       const image=document.createElement('img');image.alt=`${profile.name}'s profile photo`;image.src=profile.avatar;image.referrerPolicy='no-referrer';
@@ -66,7 +72,7 @@
         if(previousFocus&&document.contains(previousFocus))previousFocus.focus?.({preventScroll:true});
         resolve(true);
       };
-      finish=done;previewPlaying=preview;document.addEventListener('keydown',keydown);timer=setTimeout(done,3800);
+      finish=done;previewPlaying=preview;document.addEventListener('keydown',keydown);timer=setTimeout(done,special?5300:3800);
     });
   }
 
@@ -80,12 +86,14 @@
       if(!enabled()){revealApp();return false;}
       // Start immediately with the locally saved identity when available.
       const cached=readCached();
-      if(cached&&!hasStatus)return await show(cached,revealApp,true);
+      if(cached&&!hasStatus&&!cached.steamId)return await show(cached,revealApp,true);
+      if(cached?.steamId&&!hasStatus&&!(await specialAccount(cached.steamId)))return await show(cached,revealApp,true);
       // Bounded startup status check; a failed backend never traps the user.
       if(window.CSTrackerAccountReady)await window.CSTrackerAccountReady;
       const profile=hasStatus?fromStatus(currentStatus):readCached();
       if(!enabled()){revealApp();return false;}
-      return await show(profile,revealApp,!hasStatus);
+      const special=hasStatus && !!profile?.steamId && await specialAccount(profile.steamId);
+      return await show(profile,revealApp,!hasStatus,false,special);
     }catch{revealApp();return false;}
   }
   toggle.checked=enabled();

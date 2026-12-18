@@ -1301,6 +1301,7 @@ els.saveApiKeysBtn.addEventListener("click", async () => {
     setStatusDot(els.leetifyStatusDot, status.leetifyConfigured);
     els.apiKeysSaveStatus.textContent = "Saved \u2713";
     els.apiKeysSaveStatus.classList.add("saved");
+    if (payload.leetifyApiKey) window.dispatchEvent(new Event('cstracker-leetify-key-saved'));
     window.ApiKeyFields.sync(els.faceitApiKey,status.faceitConfigured);
     window.ApiKeyFields.sync(els.steamApiKey,status.steamConfigured);
     window.ApiKeyFields.sync(els.leetifyApiKey,status.leetifyConfigured);

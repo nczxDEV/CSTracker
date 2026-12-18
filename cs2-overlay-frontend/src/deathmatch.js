@@ -29,6 +29,7 @@
   function updatePing(card) {
     const node = pingNodes.get(card.ip);
     if (!node) return;
+    if (card.clubOnly) { node.textContent='—'; node.title='No direct ping for saved addresses'; node.className='ping'; return; }
     const result = probe(card), ping = result?.info?.ping;
     node.textContent = ping != null ? ping + ' ms' : result?.error ? 'No response' : checking.has(card.ip) ? 'Checking ping…' : 'Queued';
     node.className = 'ping' + (ping == null ? '' : ping < 30 ? ' good' : ping <= 80 ? ' mid' : ' bad');
@@ -46,6 +47,79 @@
     return result && Date.now() - result.at < PROBE_AGE ? result : null;
   };
   const isCyber = card => card.provider === 'cybershoke';
+  let savedClub=window.DmSessions?.getClub?.()||[], clubCards=[], clubVersion=0, previousRegion='';
+  const savedTier = card => isCyber(card) && savedClub.find(entry=>entry.ip===card.ip)?.tier;
+  const exclusive = card => isCyber(card) && (card.tier || savedTier(card));
+  const clubMessage = text => { $('club-message').textContent=text; };
+  async function syncClub() {
+    const version=++clubVersion;
+    clubCards=[];
+    $('club-saved').replaceChildren();
+    if (providerFilter!=='club') return;
+    const missing=[];
+    for (const entry of savedClub) {
+      const item=el('div','','club-entry');
+      const state=el('small','In catalog');
+      item.append(el('b', entry.tier),el('span',entry.ip),state,button('Remove','',()=>saveClub(entry.ip,'remove')));
+      $('club-saved').append(item);
+      if (!cards.some(c=>isCyber(c)&&c.ip===entry.ip)) {
+        state.textContent='Checking…';
+        missing.push({entry,state});
+      }
+    }
+    render();
+    for (const {entry,state} of missing) {
+      if (version!==clubVersion) return;
+      try {
+        const card=await invoke('dm_club_card',{ip:entry.ip});
+        if (version!==clubVersion) return;
+        if (card?.ip!==entry.ip) throw Error();
+        clubCards.push({...card,tier:entry.tier,checkedAt:Date.now()});
+        state.textContent='Visible';
+        render();
+      } catch {
+        if (version!==clubVersion) return;
+        state.textContent='No live data · join on CYBERSHOKE first';
+        const timer=button('I joined · Start timer','dm-btn',async()=>{
+          try {
+            await window.DmSessions.startTimer(entry.ip);
+            $('dm-pulse').click();
+          } catch (e) { clubMessage(e.message); }
+        });
+        state.after(timer);
+      }
+    }
+  }
+  async function saveClub(ip,tier) {
+    try {
+      await window.DmSessions.saveServer(ip,tier);
+      $('club-ip').value='';
+      clubMessage(tier==='remove'?'Removed.':'Saved for your linked Steam account.');
+    } catch (e) { clubMessage(e.message); }
+  }
+  $('club-open').onclick=()=>invoke('dm_open_club').catch(()=>clubMessage('Open cybershoke.net/cs2/servers/dm in your browser.'));
+  $('club-current').onclick=async()=>{
+    $('club-current').disabled=true;
+    clubMessage('Checking your Steam presence…');
+    try {
+      const {ip}=await window.DmSessions.currentServer();
+      $('club-ip').value=ip;
+      clubMessage('Confirm this is a CYBERSHOKE DM server before saving. Saving checks the address with CYBERSHOKE.');
+    } catch (e) { clubMessage(e.message); }
+    finally { $('club-current').disabled=false; }
+  };
+  $('club-form').onsubmit=event=>{
+    event.preventDefault();
+    const ip=$('club-ip').value.trim().replace(/^(connect\s+|steam:\/\/connect\/)/i,'');
+    if (!/^\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$/.test(ip)) return clubMessage('Paste only an IPv4 address and port, without a password.');
+    void saveClub(ip,$('club-tier').value);
+  };
+  window.setDmClub=entries=>{
+    if (JSON.stringify(entries)===JSON.stringify(savedClub)) return;
+    savedClub=entries;
+    void syncClub();
+    render();
+  };
   const providerName = card => isCyber(card) ? 'CYBERSHOKE' : card.provider === 'pracc' ? 'PRACC' : 'WarmupServer';
   const level = value => Number.isInteger(value) && value >= 1 && value <= 10 ? value : null;
   const stat = (value, suffix = '') => value == null || value === '' ? '—' : String(value) + suffix;
@@ -91,7 +165,7 @@
     const info = probe(card)?.info;
     if (info && !isCyber(card) && card.provider !== 'pracc') return { humans: Math.max(0, info.players - info.bots), slots: info.slots, source: 'Direct query' };
     const live = card.live || {};
-    const age = (live.age_seconds ?? Infinity) + (Date.now() - loaded) / 1000;
+    const age = (live.age_seconds ?? Infinity) + (Date.now() - (card.checkedAt??loaded)) / 1000;
     const fresh = live.freshness === 'fresh' && age < 900;
     return {
       humans: fresh ? live.server_current_users : null,
@@ -102,16 +176,17 @@
 
   function filtered() {
     const term = $('search').value.trim().toLowerCase();
-    return cards.filter(card =>
-      (!providerFilter || (card.provider || 'warmup') === providerFilter) &&
+    return [...cards,...clubCards].filter(card =>
+      (providerFilter==='club' ? exclusive(card) : !providerFilter || (card.provider || 'warmup') === providerFilter) &&
       (!$('mode').value || window.DeathmatchModel.modeOf(card) === $('mode').value) &&
       (!$('region').value || String(card.region).toLowerCase().includes($('region').value.toLowerCase())) &&
       (!$('map').value || map(card) === $('map').value) &&
-      [map(card), mapName(map(card)), card.city, card.region, card.mode, title(card)].join(' ').toLowerCase().includes(term) &&
+      [map(card), mapName(map(card)), card.city, card.region, card.mode, title(card),exclusive(card)||''].join(' ').toLowerCase().includes(term) &&
       (!$('favorites').checked || favorites.has(card.ip)));
   }
 
   function eligible(card) {
+    if (exclusive(card)) return false;
     const info = probe(card)?.info;
     return info && info.ping <= maxPing() && info.slots - info.players >= free()
       && info.players > info.bots && snapshotHasRoom(card);
@@ -196,6 +271,7 @@
     const location = card.city || card.region;
     const label = serverLabel(card);
     const name = button(label, 'name', () => details(card));
+    if (exclusive(card)) name.append(el('span',exclusive(card),'club-tag'));
     name.title = 'View players on ' + title(card);
     name.setAttribute('aria-label', 'View players on ' + title(card) + ', ' + currentMap);
     identity.append(name, el('div', [mapName(currentMap), location].filter(Boolean).join(' · '), 'map'));
@@ -251,11 +327,11 @@
     $('grid').setAttribute('aria-busy', String(firstLoad));
     $('matches').textContent = firstLoad ? '' : String(rows.length);
     updateOverview();
-    $('grid').replaceChildren(...(firstLoad ? loadingRows(7) : rows.length ? rows.map(tile) : [
-      el('div', !providerAvailable && !cards.length ? 'Unable to load servers. Try refreshing the list.' :
-        $('favorites').checked && !favorites.size ? 'Star a server to save it here.' : 'No servers match these filters.', 'empty')
-    ]));
-    $('find').disabled = busy || joining || quickPending || !rows.length;
+    const empty = providerFilter==='club' ? 'No visible PRO or Private DM servers match. Save a server above or check your filters.' :
+      !providerAvailable && !cards.length ? 'Unable to load servers. Try refreshing the list.' :
+      $('favorites').checked && !favorites.size ? 'Star a server to save it here.' : 'No servers match these filters.';
+    $('grid').replaceChildren(...(firstLoad ? loadingRows(7) : rows.length ? rows.map(tile) : [el('div',empty,'empty')]));
+    $('find').disabled = busy || joining || quickPending || !rows.some(card=>!exclusive(card));
     $('refresh').disabled = busy;
   }
 
@@ -273,6 +349,7 @@
     try {
       const catalog = await invoke('dm_catalog');
       cards = catalog.cards.filter(card => typeof card.ip === 'string');
+      if(providerFilter==='club') void syncClub();
       const previousMap = $('map').value;
       const maps = [...new Set(cards.map(card => card.map).filter(Boolean))].sort();
       $('map').replaceChildren(new Option('All maps', ''), ...maps.map(name => new Option(mapName(name), name)));
@@ -299,7 +376,7 @@
     if (measurementPromise) return measurementPromise;
     measurementPromise = runMeasurement(quick).finally(() => {
       measurementPromise = null;
-      if (!document.hidden && !quickPending && filtered().some(card => !probe(card))) scheduleMeasurement();
+      if (!document.hidden && !quickPending && filtered().some(card => !card.clubOnly && !probe(card))) scheduleMeasurement();
     });
     return measurementPromise;
   }
@@ -307,7 +384,7 @@
   async function runMeasurement(quick = false) {
     if (busy || measuring) return;
     measuring = true;
-    const queue = filtered().filter(card => quick ? snapshotHasRoom(card) : !probe(card))
+    const queue = filtered().filter(card => !card.clubOnly && (quick ? !exclusive(card)&&snapshotHasRoom(card) : !probe(card)))
       .sort((a, b) => quick
         ? (population(b).humans ?? -1) - (population(a).humans ?? -1)
         : Number(visibleServers.has(b.ip)) - Number(visibleServers.has(a.ip)) || (probes.get(a.ip)?.at ?? 0) - (probes.get(b.ip)?.at ?? 0)).slice(0, quick ? 60 : 24);
@@ -362,9 +439,10 @@
     $('players').setAttribute('aria-busy','true');
     $('players').replaceChildren(...loadingRows(4));
     $('join-status').textContent = '';
+    $('join-session').hidden=true;
     if (!$('details').open) $('details').showModal();
     try {
-      const rows = await invoke('dm_players', {ip: card.ip});
+      const rows = await invoke('dm_players', {ip: card.ip,club:!!card.clubOnly});
       if (token !== detailToken) return;
       const table = el('table');
       const head = table.createTHead().insertRow();
@@ -411,11 +489,14 @@
     $('join-status').textContent = 'Checking current capacity…';
     render();
     try {
-      await invoke('dm_join', {ip: card.ip, minFree: free()});
+      await invoke('dm_join', {ip: card.ip, minFree: free(),club:!!card.clubOnly});
       window.DmSessions?.join(card.ip);
-      $('join-status').textContent = 'Connection request sent to Steam.';
+      if (selected===card) {
+        $('join-status').textContent = 'Sent to Steam. Check tracking after you connect.';
+        $('join-session').hidden=false;
+      }
     } catch (error) {
-      $('join-status').textContent = String(error);
+      if (selected===card) $('join-status').textContent = String(error);
     } finally {
       joining = false;
       $('join').disabled = false;
@@ -425,7 +506,13 @@
 
   const providerButtons = document.querySelectorAll('[data-provider]');
   for (const control of providerButtons) control.onclick = () => {
+    const wasClub=providerFilter==='club';
     providerFilter = control.dataset.provider;
+    const club=providerFilter==='club';
+    $('club-panel').hidden=!club;
+    if (club && !wasClub) { previousRegion=$('region').value; $('region').value=''; }
+    if (!club && wasClub) $('region').value=previousRegion;
+    void syncClub();
     for (const other of providerButtons) other.setAttribute('aria-pressed', String(other === control));
     render();
     scheduleMeasurement();
@@ -433,6 +520,7 @@
 
   $('details').addEventListener('close', () => { detailToken++; selected = null; });
   $('join').onclick = () => selected && join(selected);
+  $('join-session').onclick = () => { $('details').close(); $('dm-pulse').click(); };
   $('refresh').onclick = async () => { await refresh(); scheduleMeasurement(); };
   $('find').onclick = async () => {
     if (busy || joining || quickPending) return;

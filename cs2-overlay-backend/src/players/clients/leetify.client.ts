@@ -52,15 +52,7 @@ export class LeetifyClient {
     private readonly settings: SettingsService,
   ) {}
 
-  private get isEnabled(): boolean {
-    // The base URL always has a real, working default (Leetify's actual
-    // API - see configuration.ts), so "configured" only depends on
-    // whether the user has entered their own key via the Setup Wizard.
-    // An API key is technically optional per Leetify's own docs
-    // ("unauthenticated requests are subject to stricter rate limits"),
-    // but we require one here so Leetify calls never silently start
-    // happening in the background before the user has deliberately
-    // opted in via the Setup Wizard.
+  get isEnabled(): boolean {
     return Boolean(this.settings.getLeetifyApiKey());
   }
 
@@ -114,7 +106,9 @@ export class LeetifyClient {
           ),
         { logger: this.logger, label: 'Leetify /v3/profile' },
       );
-      return this.mapProfileResponse(response.data ?? {});
+      const profile = this.mapProfileResponse(response.data ?? {});
+      if (profile.steamId64 !== steamId || profile.privacyMode === 'private') return null;
+      return profile;
     } catch (err) {
       this.logger.warn(`Leetify profile request failed for steamId ${steamId}: ${err}`);
       return null;
@@ -158,9 +152,22 @@ export class LeetifyClient {
         opening: this.extractNumber(rating, ['opening', 'opening_duels']),
         ctRating: this.extractNumber(rating, ['ct_leetify', 'ct_rating', 'ctRating']),
         tRating: this.extractNumber(rating, ['t_leetify', 't_rating', 'tRating']),
-        overall: this.extractNumber(rating, ['overall', 'leetify_rating', 'rating']),
+        overall: this.extractNumber(data.ranks, ['leetify']) ?? this.extractNumber(rating, ['overall', 'leetify_rating', 'rating']),
       },
       stats: {
+        // v3 returns these accuracy and success percentages in percentage points.
+        spottedAccuracy: this.extractNumber(stats, ['accuracy_enemy_spotted']),
+        headAccuracy: this.extractNumber(stats, ['accuracy_head']),
+        sprayAccuracy: this.extractNumber(stats, ['spray_accuracy']),
+        counterStrafing: this.extractNumber(stats, ['counter_strafing_good_shots_ratio']),
+        ctOpening: this.extractNumber(stats, ['ct_opening_duel_success_percentage']),
+        tOpening: this.extractNumber(stats, ['t_opening_duel_success_percentage']),
+        trades: this.extractNumber(stats, ['trade_kills_success_percentage']),
+        tradedDeaths: this.extractNumber(stats, ['traded_deaths_success_percentage']),
+        flashDuration: this.extractNumber(stats, ['flashbang_hit_foe_avg_duration']),
+        enemiesFlashed: this.extractNumber(stats, ['flashbang_hit_foe_per_flashbang']),
+        heDamage: this.extractNumber(stats, ['he_foes_damage_avg']),
+        unusedUtility: this.extractNumber(stats, ['utility_on_death_avg']),
         accuracyPercent: this.toPercent(this.extractNumber(stats, ['accuracy'])),
         reactionTimeMs: this.extractNumber(stats, ['reaction_time', 'reactionTime', 'reaction_time_ms']),
         preaimDegrees: this.extractNumber(stats, ['preaim']),
@@ -190,9 +197,9 @@ export class LeetifyClient {
   private extractNumber(source: any, aliases: string[]): number | null {
     if (!source) return null;
     for (const alias of aliases) {
-      if (source[alias] !== undefined && source[alias] !== null) {
+      if (typeof source[alias] === 'number' || (typeof source[alias] === 'string' && source[alias].trim())) {
         const num = Number(source[alias]);
-        if (!Number.isNaN(num)) return num;
+        if (Number.isFinite(num)) return num;
       }
     }
     return null;

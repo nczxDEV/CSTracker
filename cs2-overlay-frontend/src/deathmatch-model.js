@@ -6,7 +6,7 @@
     if (/headshot|hsdm|\bhs\b/.test(text)) return 'hs';
     if (/awp/.test(text)) return 'awp';
     if (/aimdm|\baim\b/.test(text)) return 'aim';
-    if (/all.weapons|rifle|guns|\bdm\b|deathmatch/.test(text)) return 'guns';
+    if (/all.weapons|rifle|guns|\bdm\b|deathmatch|prodm|dmpro|privatedm|dmprivate/.test(text)) return 'guns';
     return 'unknown';
   }
   const api = { modeOf };

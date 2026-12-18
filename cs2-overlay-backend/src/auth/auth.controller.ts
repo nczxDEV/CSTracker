@@ -71,6 +71,7 @@ export class AuthController {
    * compliance note).
    */
   @Get('me/leetify-profile')
+  @Header('Cache-Control', 'no-store')
   async getMyLeetifyProfile() {
     const steam = this.linkedAccounts.getPublicView('steam');
     if (!steam) {
@@ -78,6 +79,9 @@ export class AuthController {
         error: 'STEAM_NOT_LINKED',
         message: 'Link your Steam account first to see your Leetify stats.',
       });
+    }
+    if (!this.leetifyClient.isEnabled) {
+      throw new NotFoundException({ error: 'LEETIFY_KEY_REQUIRED', message: 'Add a Leetify API key in Setup & GSI.' });
     }
     const profile = await this.leetifyClient.getFullProfile(steam.providerUserId);
     if (!profile) {

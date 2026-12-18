@@ -90,6 +90,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         snapshot TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS dm_history ON dm_sessions(owner, started DESC);
+      CREATE TABLE IF NOT EXISTS dm_club (
+        owner TEXT NOT NULL, ip TEXT NOT NULL, tier TEXT NOT NULL,
+        PRIMARY KEY(owner, ip)
+      );
 
       CREATE TABLE IF NOT EXISTS saved_players (
         id TEXT PRIMARY KEY,

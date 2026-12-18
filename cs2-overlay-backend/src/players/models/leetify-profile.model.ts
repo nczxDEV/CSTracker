@@ -44,6 +44,18 @@ export interface LeetifyRatingDimensions {
 }
 
 export interface LeetifyAggregatedStats {
+  spottedAccuracy: number | null;
+  headAccuracy: number | null;
+  sprayAccuracy: number | null;
+  counterStrafing: number | null;
+  ctOpening: number | null;
+  tOpening: number | null;
+  trades: number | null;
+  tradedDeaths: number | null;
+  flashDuration: number | null;
+  enemiesFlashed: number | null;
+  heDamage: number | null;
+  unusedUtility: number | null;
   /** Overall/aggregated aim accuracy - NOT a per-weapon breakdown (see class doc comment). */
   accuracyPercent: number | null;
   reactionTimeMs: number | null;

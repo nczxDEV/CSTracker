@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import axios from 'axios';
+import { DatabaseService } from '../database/database.service';
 
 export type DmServer = {
   ip: string;
@@ -42,7 +43,7 @@ export function readServers(provider: DmServer['provider'], data: any): DmServer
   } else if (provider === 'CYBERSHOKE') {
     const modules = data?.data?.modules;
     const modes = modules?.servers?.data?.servers?.['2'];
-    for (const key of ['DM','MULTICFGDM','PISTOLDM','HSDM','AWPDM','AIMDM']) {
+    for (const key of ['DM','MULTICFGDM','PISTOLDM','HSDM','AWPDM','AIMDM','PRODM','DMPRO','PRIVATEDM','DMPRIVATE']) {
       for (const group of Object.values(modes?.[key] || {})) {
         if (!Array.isArray(group)) continue;
         for (const s of group) {
@@ -59,16 +60,44 @@ export function readServers(provider: DmServer['provider'], data: any): DmServer
 
 @Injectable()
 export class DmProviders {
+  constructor(private db:DatabaseService) {}
   private cache = new Map<string,DmServer>();
   private until = 0;
   private pending?: Promise<void>;
-  async find(ip:string):Promise<DmServer|undefined> {
+
+  async scoreboard(server:DmServer) {
+    if (server.provider !== 'CYBERSHOKE' || !validAddress(server.ip)) return [];
+    const data=await this.details(server.ip);
+    return data ? readScoreboard(server,data) : null;
+  }
+  private lastDetail?:{ip:string;at:number;request:Promise<any>};
+  private details(address:string) {
+    if (this.lastDetail?.ip===address && Date.now()-this.lastDetail.at<10000) return this.lastDetail.request;
+    const [ip,port] = address.split(':');
+    const request=axios.post('https://cybershoke.net/api/servers/data',
+      {ip,port:Number(port)}, {timeout:5000, maxContentLength:512*1024, maxRedirects:0, signal:AbortSignal.timeout(6000)})
+      .then(response=>response.data).catch(()=>null);
+    this.lastDetail={ip:address,at:Date.now(),request};
+    return request;
+  }
+  club(owner:string) {
+    return this.db.connection.prepare('SELECT ip,tier FROM dm_club WHERE owner=?').all(owner) as {ip:string;tier:string}[];
+  }
+  async find(ip:string, owner:string):Promise<DmServer|undefined> {
     if (!validAddress(ip)) return;
     if (Date.now() >= this.until) {
       this.pending ??= this.refresh().finally(()=>{ this.pending=undefined; });
       await this.pending;
     }
-    return this.cache.get(ip);
+    const found=this.cache.get(ip);
+    if (found || !this.club(owner).some(entry=>entry.ip===ip)) return found;
+    const data=await this.details(ip);
+    const server=data?.data?.server;
+    if (!server || server.ip+':'+server.port!==ip || !isCyberDm(server.mode) || !mapKey(server.map)) return;
+    const levels=(Array.isArray(data.data.players?.list)?data.data.players.list:[])
+      .map((row:any)=>row?.faceit_level).filter((n:any)=>Number.isInteger(n)&&n>=1&&n<=10);
+    return {ip,provider:'CYBERSHOKE',city:'',map:mapKey(server.map),
+      level:levels.length>=2?levels.reduce((a:number,b:number)=>a+b,0)/levels.length:null};
   }
 
   private async refresh() {
@@ -84,4 +113,24 @@ export class DmProviders {
     this.cache = new Map(entries.flat().map(s=>[s.ip,s]));
     this.until = Date.now()+45_000;
   }
+}
+
+export function isCyberDm(mode:unknown) {
+  return typeof mode==='string' && /^(DM|MULTICFGDM|PISTOLDM|HSDM|AWPDM|AIMDM|PRODM|DMPRO|PRIVATEDM|DMPRIVATE)$/i.test(mode);
+}
+
+// Only keep names long enough to let the player identify their own row.
+export type BoardRow = { name:string; kills:number; deaths:number; hs:number|null; seconds:number };
+export function readScoreboard(server:DmServer, data:any):BoardRow[] {
+  const info=data?.data?.server, rows=data?.data?.players?.list;
+  if (!info || info.ip+':'+info.port !== server.ip || mapKey(info.map)!==server.map || !Array.isArray(rows)) return [];
+  const integer=(n:unknown)=>typeof n==='number' && Number.isSafeInteger(n) && n>=0;
+  const result:BoardRow[]=[];
+  for (const p of rows.slice(0,128)) {
+    if (typeof p?.name!=='string' || !p.name.trim() || p.name.length>128 ||
+        !integer(p.kills) || !integer(p.deaths) || !integer(p.time)) continue;
+    result.push({name:p.name,kills:p.kills,deaths:p.deaths,seconds:p.time,
+      hs:integer(p.headshots)&&p.headshots<=p.kills?p.headshots:null});
+  }
+  return result.filter(p=>rows.filter(r=>r?.name===p.name).length===1);
 }

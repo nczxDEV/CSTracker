@@ -38,6 +38,22 @@ export class GsiController {
     return this.sessions.join(body?.ip);
   }
 
+  @Post('dm-control')
+  dmControl(@Body() body: Parameters<DmSessions['control']>[0]) {
+    return this.sessions.control(body);
+  }
+
+  @Post('dm-club')
+  dmClub(@Body() body: { ip?:string; tier?:string }) {
+    return this.sessions.club(body);
+  }
+
+  @Post('dm-current-server')
+  @Header('Cache-Control', 'no-store')
+  dmCurrentServer() {
+    return this.sessions.currentServer();
+  }
+
   /**
    * POST /gsi - called by the CS2 client (see gamestate_integration_*.cfg),
    * NOT by the user-facing client. Intentionally SKIPS the global

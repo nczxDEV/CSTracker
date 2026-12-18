@@ -25,12 +25,9 @@
     steamUnlinkBtn: document.getElementById("steam-unlink-btn"),
     steamName: document.getElementById("linked-account-name-steam"),
     loginStatus: document.getElementById("account-login-status"),
-    leetifySection: document.getElementById("my-leetify-stats-section"),
-    leetifyRoot: document.getElementById("my-leetify-stats-root"),
   };
 
   let pollTimer = null;
-  let lastSteamId = null;
   let pendingProvider = null;
   const cancelButton = document.createElement('button');
   cancelButton.textContent = 'Cancel sign-in'; cancelButton.hidden = true;
@@ -70,13 +67,6 @@
   function initials(name) {
     const clean = (name || "").replace(/[^a-zA-Z0-9]/g, "");
     return (clean.slice(0, 2) || "?").toUpperCase();
-  }
-
-  function escapeHtml(value) {
-    return String(value ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
   }
 
   function renderAvatar(el, name, avatarUrl) {
@@ -153,15 +143,6 @@
       els.steamUnlinkBtn.style.display = "none";
     }
 
-    // "My Leetify Stats" only makes sense once a Steam account is linked
-    // (Leetify identifies players by SteamID64).
-    if (steam) {
-      els.leetifySection.style.display = "";
-      if (lastSteamId !== steam.providerUserId) loadLeetifyStats();
-    } else {
-      els.leetifySection.style.display = "none";
-    }
-    lastSteamId = steam?.providerUserId || null;
   }
 
   async function loadStatus() {
@@ -237,116 +218,6 @@
   els.faceitUnlinkBtn?.addEventListener("click", () => unlink("faceit"));
   els.steamUnlinkBtn?.addEventListener("click", () => unlink("steam"));
   document.getElementById('account-api-settings')?.addEventListener('click',()=>window.activateTab?.('tab-setup'));
-
-  // ---------------------------------------------------------------------
-  // "My Leetify Stats" - see the backend's leetify-profile.model.ts for
-  // the full compliance/transparency notes this rendering follows:
-  // metrics shown exactly as Leetify's API returns them (never
-  // rescaled/renamed), no per-weapon breakdown (not available via the
-  // official API), and the mandatory "Data Provided by Leetify" badge.
-  // ---------------------------------------------------------------------
-  function formatWhen(iso) {
-    if (!iso) return "Unknown date";
-    try {
-      const date = new Date(iso);
-      const diffMs = Date.now() - date.getTime();
-      const diffDays = Math.round(diffMs / 86400000);
-      if (diffDays < 1) return "Today";
-      if (diffDays < 30) return `${diffDays}d ago`;
-      return date.toLocaleDateString();
-    } catch {
-      return "Unknown date";
-    }
-  }
-
-  function ratingCell(label, value, options = {}) {
-    const display = value === null || value === undefined ? "N/A" : options.plusSign && value > 0 ? `+${value}` : value;
-    const cls = options.plusSign && value !== null ? (value > 0 ? "pos" : value < 0 ? "neg" : "") : "";
-    return `<div class="leetify-rating-cell"><span class="val ${cls}">${display}</span><span class="lbl">${label}</span></div>`;
-  }
-
-  function renderLeetifyProfile(profile) {
-    const r = profile.rating || {};
-    const s = profile.stats || {};
-
-    const ratingGrid = [
-      ratingCell("Aim", r.aim),
-      ratingCell("Positioning", r.positioning),
-      ratingCell("Utility", r.utility),
-      ratingCell("Clutching", r.clutch, { plusSign: true }),
-      ratingCell("Opening", r.opening, { plusSign: true }),
-      ratingCell("CT Rating", r.ctRating, { plusSign: true }),
-      ratingCell("T Rating", r.tRating, { plusSign: true }),
-      ratingCell("Win Rate", profile.winratePercent !== null ? `${profile.winratePercent}%` : null),
-    ].join("");
-
-    const statLines = `
-      <div class="leetify-stat-line-list">
-        <div class="leetify-stat-line"><span class="lbl">Accuracy (overall)</span><span class="val">${s.accuracyPercent !== null ? s.accuracyPercent + "%" : "N/A"}</span></div>
-        <div class="leetify-stat-line"><span class="lbl">Reaction Time</span><span class="val">${s.reactionTimeMs !== null ? s.reactionTimeMs + " ms" : "N/A"}</span></div>
-        <div class="leetify-stat-line"><span class="lbl">Preaim</span><span class="val">${s.preaimDegrees !== null ? s.preaimDegrees + "\u00b0" : "N/A"}</span></div>
-        <div class="leetify-stat-line"><span class="lbl">Total Matches Tracked</span><span class="val">${profile.totalMatches ?? "N/A"}</span></div>
-      </div>`;
-
-    const recentMatches = (profile.recentMatches || []).slice(0, 8);
-    const recentMatchesHtml = recentMatches.length
-      ? `<div class="leetify-recent-matches-list">${recentMatches
-          .map((m) => {
-            const badgeCls = m.outcome === "win" ? "win" : m.outcome === "loss" ? "loss" : "tie";
-            const badgeLabel = m.outcome === "win" ? "W" : m.outcome === "loss" ? "L" : "?";
-            const ratingCls = m.leetifyRating === null ? "" : m.leetifyRating > 0 ? "pos" : m.leetifyRating < 0 ? "neg" : "";
-            const ratingLabel =
-              m.leetifyRating === null ? "N/A" : `${m.leetifyRating > 0 ? "+" : ""}${m.leetifyRating}`;
-            return `<div class="leetify-rm-row">
-              <span class="leetify-rm-badge ${badgeCls}">${badgeLabel}</span>
-              <span class="leetify-rm-map">${escapeHtml(m.mapName || "Unknown map")} \u00b7 ${formatWhen(m.finishedAt)}</span>
-              <span class="leetify-rm-rating ${ratingCls}">${ratingLabel}</span>
-            </div>`;
-          })
-          .join("")}</div>`
-      : `<div class="empty-state">No recent matches available (private Leetify profile, or no matches tracked yet).</div>`;
-
-    els.leetifyRoot.innerHTML = `
-      <div class="leetify-rating-grid">${ratingGrid}</div>
-      ${statLines}
-      <div class="na-notice hint" style="font-style:italic; border:1px dashed var(--border-subtle); border-radius:8px; padding:9px 11px; margin-bottom:14px;">
-        \u2139 Leetify's public API only provides overall/aggregated aim &amp; accuracy stats - a per-weapon breakdown
-        (e.g. separate AK-47 / M4A4 / AWP spray accuracy) is not available through the official API, so it isn't
-        fabricated or shown here.
-      </div>
-      <div class="section-title-row"><h2 style="margin:0; font-size:11.5px;">Recent Matches</h2></div>
-      ${recentMatchesHtml}
-      <a class="leetify-account-attribution" href="https://leetify.com/" target="_blank" rel="noopener">
-        <img src="assets/leetify/leetify-badge-black-small.png" alt="Data provided by Leetify" />
-      </a>`;
-  }
-
-  async function loadLeetifyStats() {
-    els.leetifyRoot.innerHTML = `
-      <div class="lookup-loading-state">
-        <div class="lookup-spinner"></div>
-        <div class="lookup-loading-text">Loading Leetify stats...</div>
-      </div>`;
-    try {
-      const res = await fetch(`${ACCOUNT_BACKEND_URL}/auth/me/leetify-profile`);
-      if (!res.ok) {
-        let message = `HTTP ${res.status}`;
-        try {
-          const body = await res.json();
-          if (body?.message) message = body.message;
-        } catch {
-          // keep the plain HTTP status message
-        }
-        els.leetifyRoot.innerHTML = `<div class="empty-state">${escapeHtml(message)}</div>`;
-        return;
-      }
-      const profile = await res.json();
-      renderLeetifyProfile(profile);
-    } catch (err) {
-      console.warn("Failed to load Leetify profile:", err);
-      els.leetifyRoot.innerHTML = `<div class="empty-state">Couldn't load Leetify stats - make sure the backend is running.</div>`;
-    }
-  }
 
   // ---------------------------------------------------------------------
   // Avatar button -> switches the main content area to the Account tab.

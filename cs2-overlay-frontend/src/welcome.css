@@ -204,3 +204,22 @@
 #startup-loading-overlay { background:#07080c; }
 #startup-loading-overlay > * { display:none; }
 #startup-loading-overlay { z-index:1050; }
+.special-greeting { display:none }
+#welcome-overlay[data-special=true] { animation-delay:4.5s; --welcome-rgb:conic-gradient(#4ff8ff,#735bff,#ff4fd8,#4ff8ff) }
+[data-special=true] :is(.welcome-eyebrow,#welcome-role) { display:none!important }
+[data-special=true] .special-greeting {
+  display:block; margin:0; color:#d5faff; font-size:clamp(16px,3vw,23px);
+  font-weight:650; animation:welcome-rise .7s ease .6s both;
+}
+.special-greeting strong { display:block; font-size:1.55em; letter-spacing:.16em; color:white; text-shadow:0 0 22px #4ff8ff }
+[data-special=true] #welcome-source { color:white; font-size:17px; font-weight:600 }
+@media(prefers-reduced-motion:no-preference){
+  [data-special=true] .welcome-portrait::before,[data-special=true] .welcome-portrait::after {
+    content:""; position:absolute; inset:-8px; border:2px solid #4ff8ff; border-radius:50%;
+    animation:tester-ping 2.2s ease-out .5s infinite both; pointer-events:none;
+  }
+  [data-special=true] .welcome-portrait::after { animation-delay:1.6s; border-color:#ff4fd8 }
+  [data-special=true] .special-greeting strong { animation:tester-light 1.4s ease-in-out infinite alternate }
+}
+@keyframes tester-ping { from { opacity:.9; transform:scale(.9) } to { opacity:0; transform:scale(2.4) } }
+@keyframes tester-light { to { text-shadow:0 0 9px #ff4fd8,0 0 36px #ff4fd8 } }

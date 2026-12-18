@@ -566,6 +566,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             deathmatch::open_deathmatch, deathmatch::dm_catalog, deathmatch::dm_probe, deathmatch::dm_players, deathmatch::dm_join,
+            deathmatch::dm_club_card, deathmatch::dm_open_club,
             claim_startup_welcome,
             present_analysis_window,
             quit_completely,
