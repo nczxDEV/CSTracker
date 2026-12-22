@@ -37,6 +37,20 @@ describe('local account login flows',()=>{
     const url=new URL(faceit.buildAuthorizeUrl());expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     await faceit.handleCallback('code','nonce');expect(http.post.mock.calls[0][1]).toContain('code_verifier=verifier');expect(linked.save).toHaveBeenCalled();await expect(faceit.handleCallback('code','nonce')).rejects.toThrow('state mismatch');
   });
+  it('disconnect invalidates an in-flight Steam callback',async()=>{
+    steam.buildLoginUrl();
+    const pending=steam.handleCallback(callback());
+    steam.unlink();
+    await expect(pending).rejects.toThrow('cancelled');
+    expect(linked.save).not.toHaveBeenCalled();
+  });
+  it('never restores a disconnected account from a delayed profile lookup',async()=>{
+    linked.getPublicView.mockReturnValue({providerUserId:steamId});
+    const service=new SteamAuthService(http,config,state,linked,{getPlayerSummary:async()=>({steamid:steamId,personaname:'Test'})} as any);
+    const pending=service.refreshMissingProfile();
+    service.unlink();await pending;
+    expect(linked.save).not.toHaveBeenCalled();
+  });
   it('persisted state is consumable by a fresh service instance, once, and expires',()=>{
     const rows=new Map<string,any>();const db:any={connection:{prepare:(sql:string)=>({run:(...args:any[])=>{if(sql.startsWith('INSERT'))rows.set(args[0],{state:args[0],provider:args[1],code_verifier:args[2],created_at:args[3]});if(sql.includes('WHERE state = ?'))rows.delete(args[0]);},get:(key:string)=>rows.get(key)})}};
     const first=new OAuthStateService(db),nonce=first.create('steam');expect(new OAuthStateService(db).consume('steam',nonce)).toEqual({codeVerifier:null});expect(first.consume('steam',nonce)).toBeNull();

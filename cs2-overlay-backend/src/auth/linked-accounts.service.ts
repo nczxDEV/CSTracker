@@ -108,6 +108,7 @@ export class LinkedAccountsService {
   getPublicView(provider: LinkedAccountProvider): LinkedAccountPublicView | null {
     const row = this.findRaw(provider);
     if (!row) return null;
+    if (provider === 'steam' && !/^765611\d{11}$/.test(row.provider_user_id)) return null;
     const entry = this.toEntry(row);
     return {
       provider: entry.provider,

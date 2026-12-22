@@ -5,6 +5,16 @@ import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
+  // Windows can terminate the launcher without delivering Tauri's Exit event.
+  const parent = Number(process.env.CSTRACKER_PARENT_PID);
+  if (process.platform === 'win32' && parent > 0 && parent === process.ppid) {
+    setInterval(() => {
+      try { process.kill(parent, 0); }
+      catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ESRCH') process.exit(0);
+      }
+    }, 1000).unref();
+  }
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));

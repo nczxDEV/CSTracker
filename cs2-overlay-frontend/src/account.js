@@ -9,7 +9,8 @@
 // avatar button (see the click handler at the bottom of this file),
 // same idea as clicking your own profile picture in Discord/Steam.
 (function () {
-  const ACCOUNT_BACKEND_URL = "http://localhost:3000";
+  const ACCOUNT_BACKEND_URL = "http://127.0.0.1:3000";
+  let generation=0, disconnecting=false, retryProfile=null;
 
   const els = {
     avatarBtn: document.getElementById("account-avatar-btn"),
@@ -89,7 +90,7 @@
     // both mirror whichever account is linked, preferring FACEIT's
     // display name/avatar (closer to how the user identifies themselves
     // in-game) when both are linked.
-    const primaryName = faceit?.displayName || steam?.displayName || null;
+    const primaryName = faceit?.displayName || steam?.displayName || (steam ? 'Steam · '+steam.providerUserId : null);
     const primaryAvatar = faceit?.avatarUrl || steam?.avatarUrl || null;
 
     if (anyLinked) {
@@ -134,7 +135,8 @@
 
     // Steam row
     if (steam) {
-      els.steamName.textContent = steam.displayName || "Linked";
+      els.steamName.textContent = steam.displayName ? steam.displayName+' · '+steam.providerUserId
+        : 'Steam ID '+steam.providerUserId+' · Profile unavailable. Check your Steam Web API key.';
       els.steamLoginBtn.style.display = "none";
       els.steamUnlinkBtn.style.display = "";
     } else {
@@ -145,15 +147,31 @@
 
   }
 
-  async function loadStatus() {
+  function normalize(status) {
+    if (!status || !('steam' in status) || !('faceit' in status)) throw Error('Invalid account response');
+    const steam=/^765611\d{11}$/.test(status.steam?.providerUserId)?status.steam:null;
+    let faceit=status.faceit?.providerUserId?status.faceit:null;
+    if(faceit?.extra?.identitySource==='steam-data-api' && (!steam || faceit.extra.steamId!==steam.providerUserId))faceit=null;
+    return {...status,steam,faceit};
+  }
+  const offlineMessage='Backend unavailable. Account connection could not be checked.';
+  async function loadStatus(retry=true) {
+    if(disconnecting)return null;
+    const token=generation;
     try {
-      const res = await fetch(`${ACCOUNT_BACKEND_URL}/auth/status`, {signal:AbortSignal.timeout(1500)});
+      const res = await fetch(`${ACCOUNT_BACKEND_URL}/auth/status`, {cache:'no-store',signal:AbortSignal.timeout(4000)});
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const status = await res.json();
+      const status = normalize(await res.json());
+      if(token!==generation)return null;
+      if(els.loginStatus.textContent===offlineMessage)els.loginStatus.textContent='';
       renderStatus(status);
+      if(retry && status.steam && (!status.steam.displayName || !status.faceit)){
+        clearTimeout(retryProfile);
+        retryProfile=setTimeout(()=>loadStatus(false),5000);
+      }
       return status;
     } catch (err) {
-      els.loginStatus.textContent = 'Backend unavailable. Account connection could not be checked.';
+      if(token===generation)els.loginStatus.textContent = offlineMessage;
       return null;
     }
   }
@@ -195,7 +213,7 @@
       if (!status) return;
       if (status.capabilities?.[provider] === false) throw new Error('FACEIT OAuth client credentials and a registered callback must be configured by the app developer. You can still look up players using the Data API.');
       if (status[provider]) { els.loginStatus.textContent = 'Already linked. Unlink first to switch accounts.'; return; }
-      await openInSystemBrowser(`${ACCOUNT_BACKEND_URL}/auth/${provider}/login`);
+      await openInSystemBrowser(`http://localhost:3000/auth/${provider}/login`);
       els.loginStatus.textContent = 'Complete sign-in in your browser. Waiting for the callback…';
       startPollingForLinkChange(provider);
     } catch (error) { els.loginStatus.textContent = error.message; }
@@ -205,15 +223,24 @@
   window.addEventListener('focus', loadStatus);
 
   async function unlink(provider) {
-    if (pendingProvider === provider) cancelButton.click();
-    try {
-      const res = await fetch(`${ACCOUNT_BACKEND_URL}/auth/${provider}`, { method: "DELETE" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const status = await res.json();
-      renderStatus(status);
-    } catch (err) {
-      console.warn(`Failed to unlink ${provider}:`, err);
+    if(disconnecting)return;
+    disconnecting=true;generation++;
+    clearTimeout(retryProfile);
+    if (pendingProvider === provider) {
+      clearInterval(pollTimer);pendingProvider=null;cancelButton.hidden=true;
     }
+    els.loginStatus.textContent='Disconnecting…';
+    try {
+      const res = await fetch(`${ACCOUNT_BACKEND_URL}/auth/${provider}`, { method: "DELETE",signal:AbortSignal.timeout(5000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const status = normalize(await res.json());
+      if(status[provider])throw Error('Still connected');
+      renderStatus(status);
+      els.loginStatus.textContent='Disconnected.';
+    } catch (err) {
+      els.loginStatus.textContent='Could not confirm disconnect. Check the backend and retry.';
+      console.warn(`Failed to unlink ${provider}:`, err);
+    } finally {disconnecting=false;}
   }
   els.faceitUnlinkBtn?.addEventListener("click", () => unlink("faceit"));
   els.steamUnlinkBtn?.addEventListener("click", () => unlink("steam"));

@@ -384,7 +384,7 @@
 
     $('hq-elo').textContent=next?.extra?.elo!=null?String(next.extra.elo):'—';
 
-    $('hq-connection').textContent=next?(next.extra?.identitySource==='steam-data-api'?'FACEIT profile found via Steam':'FACEIT connected'):'Log in with Steam in Account to find your FACEIT profile and matches.';
+    $('hq-connection').textContent=next?(next.extra?.identitySource==='steam-data-api'?'FACEIT profile found via Steam':'FACEIT connected'):status?.steam?.providerUserId?'Steam connected. Check your FACEIT Data API key and linked CS2 profile.':'Log in with Steam in Account to find your FACEIT profile and matches.';
 
     $('hq-login').textContent=next?'Account':'Log in';$('hq-refresh').disabled=!next||busy;
 

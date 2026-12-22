@@ -1,0 +1,2 @@
+- Fixed Steam account status and disconnect handling.
+- Improved backend shutdown during Windows updates and reinstalls.

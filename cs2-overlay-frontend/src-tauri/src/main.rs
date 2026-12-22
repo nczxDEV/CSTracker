@@ -319,6 +319,7 @@ fn spawn_backend_sidecar(app: &tauri::App) {
     // from an unpredictable local port) from ever applying to a real,
     // packaged release build of this app.
     .env("NODE_ENV", "production")
+    .env("CSTRACKER_PARENT_PID", std::process::id().to_string())
     // IMPORTANT: on some Node 22.x releases (roughly 22.5 - 22.12, before
     // it was unflagged in later patches), the backend's built-in
     // `node:sqlite` module (see cs2-overlay-backend/src/database/database.service.ts)

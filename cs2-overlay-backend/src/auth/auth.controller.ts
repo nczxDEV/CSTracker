@@ -54,8 +54,10 @@ export class AuthController {
 
   /** GET /auth/status - polled by the Account tab after a login click; never returns tokens (see LinkedAccountsService.getPublicView()). */
   @Get('status')
+  @Header('Cache-Control', 'no-store')
   async getStatus(): Promise<AuthStatusResponse> {
-    await this.steamFaceit.refresh();
+    const enrichment=Promise.allSettled([this.steamFaceit.refresh(),this.steamAuth.refreshMissingProfile()]);
+    await Promise.race([enrichment,new Promise(resolve=>setTimeout(resolve,500))]);
     return {
       capabilities: { steam: true, faceit: this.faceitOAuth.isConfigured },
       faceit: this.linkedAccounts.getPublicView('faceit'),
@@ -108,7 +110,8 @@ export class AuthController {
   @Delete(':provider/pending')
   cancelLogin(@Param('provider') provider: string) {
     if (provider !== 'faceit' && provider !== 'steam') throw new BadRequestException('Unknown provider.');
-    this.loginAttempts.cancel(provider);
+    if (provider==='steam') this.steamAuth.cancel();
+    else this.loginAttempts.cancel(provider);
     return { cancelled: true };
   }
 

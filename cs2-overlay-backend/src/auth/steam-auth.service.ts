@@ -33,6 +33,25 @@ const STEAM_CLAIMED_ID_PREFIX = 'https://steamcommunity.com/openid/id/';
 @Injectable()
 export class SteamAuthService {
   private readonly logger = new Logger(SteamAuthService.name);
+  private revision = 0;
+  private retryAfter = 0;
+
+  async refreshMissingProfile() {
+    const steam=this.linkedAccounts.getPublicView('steam');
+    if (!steam || steam.displayName || Date.now()<this.retryAfter) return;
+    this.retryAfter=Date.now()+60000;
+    const revision=this.revision;
+    const id=steam.providerUserId;
+    const p=await this.steamClient.getPlayerSummary(id);
+    if (p?.steamid!==id || !p.personaname || revision!==this.revision ||
+        this.linkedAccounts.getPublicView('steam')?.providerUserId!==id) return;
+    this.linkedAccounts.save({provider:'steam',providerUserId:id,displayName:p.personaname,avatarUrl:p.avatarfull});
+  }
+
+  cancel() {
+    this.revision++;
+    this.state.cancel('steam');
+  }
 
   constructor(
     private readonly http: HttpService,
@@ -64,6 +83,7 @@ export class SteamAuthService {
    * FaceitOAuthService.buildAuthorizeUrl()) to start the Steam login.
    */
   buildLoginUrl(): string {
+    this.cancel();
     const ourState = this.state.create('steam');
     const returnTo = `${this.callbackBaseUrl}?state=${encodeURIComponent(ourState)}`;
 
@@ -115,6 +135,7 @@ export class SteamAuthService {
       throw new Error('Could not extract a valid SteamID64 from the OpenID response.');
     }
 
+    const revision=this.revision;
     await this.verifyWithSteam(query);
 
     let displayName: string | null = null;
@@ -127,6 +148,8 @@ export class SteamAuthService {
       this.logger.warn(`Best-effort Steam profile enrichment failed for ${steamId64}: ${err}`);
     }
 
+    if (revision!==this.revision) throw new Error('Steam sign-in cancelled.');
+    this.retryAfter=0;
     this.linkedAccounts.save({
       provider: 'steam',
       providerUserId: steamId64,
@@ -173,6 +196,7 @@ export class SteamAuthService {
   }
 
   unlink(): void {
+    this.cancel();
     this.linkedAccounts.unlink('steam');
   }
 }

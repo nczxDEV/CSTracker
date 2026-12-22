@@ -6,13 +6,26 @@ try {
     if (-not [IO.Path]::IsPathRooted($InstallDirectory) -or $directory -eq [IO.Path]::GetPathRoot($directory).TrimEnd('\')) {
         throw 'Invalid installation directory'
     }
-    $targets = @('cs2-overlay-frontend.exe', 'cs2-overlay-backend.exe') | ForEach-Object { Join-Path $directory $_ }
-    foreach ($process in Get-Process -Name 'cs2-overlay-frontend', 'cs2-overlay-backend' -ErrorAction SilentlyContinue) {
-        # Inaccessible paths are not guessed or killed.
-        if ($process.Path -and $targets -contains $process.Path) {
-            if ($process.CloseMainWindow()) { $null = $process.WaitForExit(2000) }
-            if (-not $process.HasExited) { $process.Kill() }
-            if (-not $process.WaitForExit(10000)) { throw 'CS Tracker is still running' }
+    foreach ($name in 'cs2-overlay-frontend','cs2-overlay-backend') {
+        $target = Join-Path $directory "$name.exe"
+        foreach ($process in Get-Process -Name $name -ErrorAction SilentlyContinue) {
+            if ($process.Path -ne $target) { continue }
+            try {
+                if ($process.CloseMainWindow()) { $null = $process.WaitForExit(2000) }
+                if (-not $process.HasExited) { $process.Kill() }
+                if (-not $process.WaitForExit(10000)) { throw 'CS Tracker is still running' }
+            } catch { if (-not $process.HasExited) { throw } }
+        }
+        if (Test-Path -LiteralPath $target -PathType Leaf) {
+            for ($retry=0; ; $retry++) {
+                try {
+                    [IO.File]::Open($target,'Open','ReadWrite','None').Dispose()
+                    break
+                } catch {
+                    if ($retry -ge 40) { throw }
+                    Start-Sleep -Milliseconds 150
+                }
+            }
         }
     }
     exit 0
