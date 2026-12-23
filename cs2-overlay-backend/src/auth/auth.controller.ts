@@ -96,6 +96,12 @@ export class AuthController {
     return profile;
   }
 
+  @Get('me/live-match')
+  @Header('Cache-Control', 'no-store')
+  liveMatch() {
+    return this.steamFaceit.live();
+  }
+
   /** DELETE /auth/:provider - "Unlink" button. Fully deletes the row (tokens included), not just a UI-side hide. */
   @Delete(':provider')
   unlink(@Param('provider') provider: string): Promise<AuthStatusResponse> {

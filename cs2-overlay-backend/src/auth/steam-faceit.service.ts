@@ -1,3 +1,4 @@
+import { findLiveMatch, LiveResult } from './live-faceit';
 import { Injectable } from '@nestjs/common';
 import { FaceitClient } from '../players/clients/faceit.client';
 import { LinkedAccountsService } from './linked-accounts.service';
@@ -8,6 +9,18 @@ export class SteamFaceitService {
   private pending = new Map<string, Promise<void>>();
   private checked = new Map<string, number>();
   constructor(private readonly accounts: LinkedAccountsService, private readonly faceit: FaceitClient) {}
+
+  private lastCheck?: {id:string; expires:number; result:Promise<LiveResult>};
+  async live(): Promise<LiveResult> {
+    const id = this.accounts.getPublicView('faceit')?.providerUserId;
+    if (!id) return {status:'unlinked'};
+    if (!this.faceit.isConfigured) return {status:'missing-key'};
+    if (this.lastCheck?.id !== id || this.lastCheck.expires <= Date.now()) {
+      this.lastCheck = {id, expires:Date.now()+30000, result:findLiveMatch(this.faceit,id)};
+    }
+    const result = await this.lastCheck.result;
+    return this.accounts.getPublicView('faceit')?.providerUserId === id ? result : {status:'unlinked'};
+  }
 
   async refresh(): Promise<void> {
     const steam = this.accounts.getPublicView('steam');

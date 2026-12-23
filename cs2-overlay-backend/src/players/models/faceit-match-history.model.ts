@@ -9,11 +9,23 @@
  */
 
 export interface FaceitMatchHistoryItem {
+  firstKills?: number | null;
+  firstDeaths?: number | null;
+  trades?: number | null;
+  traded?: number | null;
+  utility?: number | null;
+  flashes?: number | null;
+  flashAssists?: number | null;
+  oneVsOne?: number | null;
+  oneVsTwo?: number | null;
+  headshots?: number | null;
   assists?: number | null;
   adr?: number | null;
   roundsPlayed?: number | null;
   map?: string | null;
   teammates?: string[];
+  /** Stable IDs for shared results. The legacy names are still used by text filters. */
+  teammateProfiles?: { id: string; name: string }[];
   kills?: number | null;
   deaths?: number | null;
   source?: 'faceit-api';

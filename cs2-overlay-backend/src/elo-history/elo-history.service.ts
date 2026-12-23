@@ -46,10 +46,11 @@ export class EloHistoryService {
    * the table with identical points every time the user simply re-opens
    * the Player Summary tab without having played in between).
    */
-  record(identifier: string, elo: number): void {
+  record(identifier: string, elo: number, recordedAt = new Date().toISOString()): void {
+    if (!Number.isInteger(elo) || elo <= 0 || !Number.isFinite(Date.parse(recordedAt))) return;
     const key = identifier.trim().toLowerCase();
     const latest = this.latestRow(key);
-    if (latest && latest.elo === elo) {
+    if (latest && (latest.elo === elo || Date.parse(latest.recorded_at) >= Date.parse(recordedAt))) {
       return;
     }
 
@@ -57,7 +58,7 @@ export class EloHistoryService {
       .prepare(
         `INSERT INTO elo_history (id, identifier, elo, recorded_at) VALUES (?, ?, ?, ?)`,
       )
-      .run(crypto.randomUUID(), key, elo, new Date().toISOString());
+      .run(crypto.randomUUID(), key, elo, recordedAt);
 
     this.prune(key);
     this.logger.debug(`ELO snapshot recorded for ${key}: ${elo}`);

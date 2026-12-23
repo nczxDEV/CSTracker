@@ -7,13 +7,30 @@
     return {...empty(),...value};
   }
   const finite=v=>typeof v==='number'&&Number.isFinite(v);
-  function merge(existing,incoming){return [...new Map([...existing,...incoming].map(r=>[r.id,r])).values()].sort((a,b)=>(Date.parse(b.playedAt)||0)-(Date.parse(a.playedAt)||0)).slice(0,1000);}
+  function merge(existing,incoming){
+    const records=new Map(existing.map(r=>[r.id,r]));
+    for (const row of incoming) {
+      const old=records.get(row.id);
+      if (!old || old.identifier!==row.identifier) { records.set(row.id,row);continue; }
+      // FACEIT history can succeed while the separate stats request is unavailable.
+      const next={...old,...row};
+      for (const key of ['kills','deaths','assists','adr','headshots','rating','trackerRating','map','playedAt','result']) {
+        if (row[key]==null && old[key]!=null) next[key]=old[key];
+      }
+      if (row.score==='—' && old.score) next.score=old.score;
+      if (!row.teammateProfiles?.length && old.teammateProfiles?.length) next.teammateProfiles=old.teammateProfiles;
+      if (!row.teammates?.length && old.teammates?.length) next.teammates=old.teammates;
+      records.set(row.id,next);
+    }
+    return [...records.values()].sort((a,b)=>(Date.parse(b.playedAt)||0)-(Date.parse(a.playedAt)||0)).slice(0,1000);
+  }
   function online(item,identifier,fetchedAt){const ratings=typeof module==='object'?require('./match-ratings.js'):globalThis.MatchRatings;return {
     trackerRating:ratings.trackerRating(item,{teamA:{score:item.teamScore},teamB:{score:item.opponentScore}}),
     id:`faceit:${item.matchId}`,externalId:item.matchId,identifier,source:'faceit-api',
     playedAt:item.finishedAt||item.startedAt||null,fetchedAt,
     map:item.map||null,result:['W','L'].includes(item.result)?item.result:null,
-    teammates:item.teammates||[],side:null,kills:finite(item.kills)?item.kills:null,
+    teammates:item.teammates||[],teammateProfiles:item.teammateProfiles||[],side:null,kills:finite(item.kills)?item.kills:null,
+    assists:finite(item.assists)?item.assists:null,adr:finite(item.adr)?item.adr:null,headshots:finite(item.headshots)?item.headshots:null,
     deaths:finite(item.deaths)?item.deaths:null,rating:finite(item.faceitRating)?item.faceitRating:null,
     label:item.opponentTeamName||'FACEIT match',score:item.teamScore==null||item.opponentScore==null?'—':`${item.teamScore}:${item.opponentScore}`
   };}
@@ -22,7 +39,10 @@
     const matches=[...(summary.teamA?.players||[]),...(summary.teamB?.players||[])].filter(p=>p.playerId===playerId);
     if(matches.length!==1)return record;
     const ratings=typeof module==='object'?require('./match-ratings.js'):globalThis.MatchRatings;
-    return {...record,trackerRating:ratings.trackerRating(matches[0],summary),ratingFetchedAt:summary.fetchedAt||new Date().toISOString()};
+    const player=matches[0],trackerRating=ratings.trackerRating(player,summary);
+    const next={...record,trackerRating:trackerRating??record.trackerRating??null,ratingFetchedAt:summary.fetchedAt||new Date().toISOString()};
+    for (const key of ['kills','deaths','assists','adr','headshots']) if (finite(player[key])) next[key]=player[key];
+    return next;
   }
   function achievements(records,owner){
     const seen=new Set(),wonMaps=new Set();
@@ -52,9 +72,10 @@
     state.links[matchId]={demoId,method:'user-confirmed',confirmedAt:now};
   }
   function filter(records,f={}){return records.filter(r=>{
-    const time=Date.parse(r.playedAt);
-    return (!f.from||(Number.isFinite(time)&&time>=Date.parse(f.from)))&&
-      (!f.to||(Number.isFinite(time)&&time<Date.parse(f.to)+86400000))&&
+    if(f.completedOnly && r.result!=='W' && r.result!=='L') return false;
+    const day=localDay(r.playedAt);
+    return (!f.from||(day&&day>=f.from))&&(!f.to||(day&&day<=f.to))&&
+      (!f.mateId||r.teammateProfiles?.some(p=>p.id===f.mateId))&&
       (!f.map||r.map===f.map)&&(!f.teammate||(r.teammates||[]).some(t=>t.toLowerCase().includes(f.teammate.toLowerCase())));
   });}
   function aggregate(records){
@@ -64,10 +85,21 @@
       ratingSample:ratings.length,rating:ratings.length?ratings.reduce((a,b)=>a+b,0)/ratings.length:null,
       kdSample:kd.length,kd:kd.reduce((n,r)=>n+r.deaths,0)>0?kd.reduce((n,r)=>n+r.kills,0)/kd.reduce((n,r)=>n+r.deaths,0):null};
   }
+  // Calendar days on the player's PC. Local midnight can be 23 or 25 hours apart.
+  function localDay(value){
+    if(value==null)return '';
+    if(typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+    const d=new Date(value);
+    return Number.isFinite(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';
+  }
+  function dayOffset(now,offset){
+    const d=new Date(now);
+    return localDay(new Date(d.getFullYear(),d.getMonth(),d.getDate()+offset));
+  }
   function compare(records,days,now=Date.now()){
-    const span=days*86400000;
-    return {recent:aggregate(records.filter(r=>{const t=Date.parse(r.playedAt);return t<=now&&t>now-span;})),
-      baseline:aggregate(records.filter(r=>{const t=Date.parse(r.playedAt);return t<=now-span&&t>now-2*span;}))};
+    const dated=records.filter(r=>Date.parse(r.playedAt)<=now);
+    return {recent:aggregate(filter(dated,{from:dayOffset(now,1-days)})),
+      baseline:aggregate(filter(dated,{from:dayOffset(now,1-2*days),to:dayOffset(now,-days)}))};
   }
   function demoStats(rows,playerId,side=''){
     const selected=rows.filter(r=>r.playerId===playerId&&(!side||r.side===side));
@@ -78,5 +110,5 @@
       survival:survival.length?survival.filter(r=>r.survived).length/survival.length*100:null,survivalSample:survival.length,
       throws:selected.reduce((n,r)=>n+r.utilityThrows,0)};
   }
-  return {achievements,applyMatchRating,empty,migrate,online,link,filter,aggregate,compare,demoStats,merge};
+  return {achievements,applyMatchRating,empty,migrate,online,link,filter,aggregate,compare,demoStats,merge,localDay,dayOffset};
 });

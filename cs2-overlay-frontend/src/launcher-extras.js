@@ -24,7 +24,7 @@
       counts.set(row.kind, count + 1);
       hits.push(row);
     }
-    if (playerName.test(text) && !hits.some(row => row.kind === 'Player' && normalize(row.title) === phrase)) {
+    if ((playerName.test(text) || (text.includes("/") && globalThis.PlayerInsights?.identifier(text))) && !hits.some(row => row.kind === 'Player' && normalize(row.title) === phrase)) {
       hits.push({ kind: 'Player', title: text, info: 'Look up in Player Summary', player: text });
     }
     return hits;
@@ -118,13 +118,19 @@
     ['tray-behavior-section', 'Window & tray behavior', 'quit close'],
     ['software-update-section', 'Software update', 'version'],
     ['hq-journal-panel', 'Weekly objectives', 'journal notes'],
+    ['hq-graph', 'ELO history', 'trend progress rating'],
+    ['hq-week', 'Weekly report', 'form results week'],
+    ['hq-calendar', 'Performance calendar', 'last 30 days'],
+    ['hq-bests', 'Personal records', 'best matches'],
+    ['hq-maps-panel', 'Map strengths', 'map breakdown'],
+    ['hq-squad', 'Teammates', 'duos shared matches'],
     ['hq-filter-panel', 'Match filters', 'map teammate date'],
     ['hq-library-panel', 'Local demos', 'review library']
   ];
   function index() {
     const rows = Array.from($('launcher-menu-pages').querySelectorAll('button'), button => ({
       kind: 'Page', title: button.querySelector('.nav-label').textContent,
-      keywords: button.dataset.tabTarget === 'tab-demo-analyzer' ? 'studio replay' : button.id === 'open-deathmatch' ? 'dm servers' : '',
+      keywords: button.dataset.tabTarget === 'tab-demo-analyzer' ? 'studio replay demo analyzer' : button.id === 'open-deathmatch' ? 'dm servers' : '',
       button
     }));
     if (!compact.hidden) rows.push({ kind: 'Window', title: compact.title, keywords: 'compact resize', button: compact });
@@ -193,6 +199,7 @@
     if (hit.button) hit.button.click();
     else if (hit.target) {
       window.activateTab(hit.target.closest('.launcher-tab-panel').id);
+      if (hit.target.id.startsWith('hq-')) window.HQDashboard?.revealTarget(hit.target);
       if (hit.target.tagName === 'DETAILS') hit.target.open = true;
       const section = hit.target.closest('.launcher-section') || hit.target;
       section.scrollIntoView({ block: 'start' });
@@ -209,7 +216,7 @@
     $('confirm-dialog-overlay').getClientRects().length;
   function open() {
     if (busy() || pending) return;
-    $('launcher-menu').open = false;
+    window.LauncherNavigation?.close();
     rows = index();
     input.value = '';
     dialog.showModal();

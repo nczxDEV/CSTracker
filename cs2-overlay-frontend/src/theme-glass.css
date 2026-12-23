@@ -20,37 +20,6 @@ body.theme-glass {
   --glass-border: rgba(255, 255, 255, 0.08);
 }
 
-/* ---------- Header: drop the scanline sweep, add a frosted-glass look ---------- */
-body.theme-glass .launcher-header {
-  background: rgba(255, 255, 255, 0.035);
-  backdrop-filter: blur(14px);
-  border-radius: 16px;
-}
-body.theme-glass .launcher-header::before {
-  display: none;
-}
-
-/* ---------- Tab nav: pill container + pill tabs instead of cut-corner segments ---------- */
-body.theme-glass .launcher-nav {
-  background: rgba(0, 0, 0, 0.32);
-  border-radius: 12px;
-}
-body.theme-glass .nav-tab {
-  clip-path: none;
-  border-radius: 8px;
-}
-body.theme-glass .nav-tab:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-body.theme-glass .nav-tab.active {
-  background: var(--glass-accent);
-  color: #fff;
-  box-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
-}
-body.theme-glass .nav-tab.active::after {
-  display: none;
-}
-
 /* ---------- Cards: frosted glass instead of bracket-corner HUD panels ---------- */
 body.theme-glass .launcher-section,
 body.theme-glass .ps-card,

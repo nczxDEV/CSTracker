@@ -71,7 +71,7 @@ body { isolation: isolate; min-height: 100vh }
   padding: 11px 16px;
   z-index: 20;
 }
-.scene-only #launcher { visibility: hidden }
+.scene-only :is(#launcher,#launcher-nav) { visibility: hidden }
 .scene-only .app-backdrop { opacity: 0 }
 :is([data-background=solid],[data-background=gradient],[data-background=custom]) .scene-only .app-backdrop { opacity: 1 }
 #launcher { position: relative; z-index: 0 }
@@ -129,12 +129,11 @@ body { isolation: isolate; min-height: 100vh }
   --glass-accent: var(--scene-accent);
   --glass-border: var(--scene-edge);
 }
-.themed #launcher .launcher-header, .themed #launcher-nav.command-nav {
+.themed #quick-open {
   background: linear-gradient(110deg,var(--scene-wash),transparent), var(--scene-panel);
   border-color: var(--scene-edge);
 }
-.themed #launcher-nav .command-menu-pages, .themed #quick-search { background:var(--scene-base) }
-.themed #launcher-nav .command-menu-pages [aria-current=page],
+.themed #quick-search { background:var(--scene-base) }
 .themed #font-styles button[aria-pressed=true],
 .themed #ui-theme-toggle .active {
   background: var(--scene-edge);
@@ -216,10 +215,10 @@ body { isolation: isolate; min-height: 100vh }
   font-family: var(--type);
 }
 :root[data-font]:not([data-font=default]) #launcher-nav { --menu-font: var(--type) }
-:root[data-font]:not([data-font=default]) :is(h1,h2,h3,.studio-header strong,.session-stat strong,.mv-rating,.hq-value,.name,#demo-map-name,.launcher-hdr-title) {
+:root[data-font]:not([data-font=default]) :is(h1,h2,h3,.studio-header strong,.session-stat strong,.mv-rating,.hq-value,.name,#demo-map-name) {
   font-family: var(--heading);
 }
-[data-font=minimal] :is(#player-hq h1,h2,.studio-header strong,.session-stat strong,.name,.launcher-hdr-title) {
+[data-font=minimal] :is(#player-hq h1,h2,.studio-header strong,.session-stat strong,.name) {
   letter-spacing: -.015em;
   font-weight: 550;
 }

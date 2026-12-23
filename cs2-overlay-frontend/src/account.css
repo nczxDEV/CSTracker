@@ -6,11 +6,9 @@
 /* are defined here.                                                      */
 /* ---------------------------------------------------------------------- */
 
-/* -------- header avatar button (top-right of .launcher-header) -------- */
+/* -------- header avatar button (sidebar footer) -------- */
 .account-avatar-btn {
-  position: absolute;
-  top: 12px;
-  right: 14px;
+  position: relative;
   width: 34px;
   height: 34px;
   border-radius: 50%;

@@ -120,7 +120,12 @@ export function isCyberDm(mode:unknown) {
 }
 
 // Only keep names long enough to let the player identify their own row.
-export type BoardRow = { name:string; kills:number; deaths:number; hs:number|null; seconds:number };
+export type BoardRow = { name:string; kills:number; deaths:number; hs:number|null; seconds:number; avatar?:string; steamId?:string };
+export function avatarKey(url:unknown) {
+  if(typeof url!=='string') return;
+  const hash=/^https:\/\/avatars(?:\.[a-z]+)?\.(?:steamstatic\.com|steamcommunity\.com)\/([a-f0-9]{40})(?:_full|_medium)?\.jpg(?:\?.*)?$/i.exec(url)?.[1]?.toLowerCase();
+  if(hash && hash!=='fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb' && !/^0+$/.test(hash))return hash;
+}
 export function readScoreboard(server:DmServer, data:any):BoardRow[] {
   const info=data?.data?.server, rows=data?.data?.players?.list;
   if (!info || info.ip+':'+info.port !== server.ip || mapKey(info.map)!==server.map || !Array.isArray(rows)) return [];
@@ -129,7 +134,9 @@ export function readScoreboard(server:DmServer, data:any):BoardRow[] {
   for (const p of rows.slice(0,128)) {
     if (typeof p?.name!=='string' || !p.name.trim() || p.name.length>128 ||
         !integer(p.kills) || !integer(p.deaths) || !integer(p.time)) continue;
-    result.push({name:p.name,kills:p.kills,deaths:p.deaths,seconds:p.time,
+    const id=p.steamid64??p.steamid??p.steam_id;
+    result.push({name:p.name,kills:p.kills,deaths:p.deaths,seconds:p.time,avatar:avatarKey(p.avatar),
+      steamId:typeof id==='string' && /^765611\d{11}$/.test(id)?id:undefined,
       hs:integer(p.headshots)&&p.headshots<=p.kills?p.headshots:null});
   }
   return result.filter(p=>rows.filter(r=>r?.name===p.name).length===1);

@@ -39,7 +39,7 @@ export class FaceitClient {
     return { Authorization: 'Bearer ' + this.settings.getFaceitApiKey() };
   }
 
-  private get isConfigured(): boolean {
+  get isConfigured(): boolean {
     return Boolean(this.settings.getFaceitApiKey());
   }
 

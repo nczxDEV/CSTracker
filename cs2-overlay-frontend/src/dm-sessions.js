@@ -76,7 +76,7 @@
     }
     hero.append(el('small', live ? 'LIVE SESSION' : row === data.history[0] ? 'LAST SESSION' : 'SESSION RECAP'),
       el('h2', [mapName(row), row.provider, row.city].filter(Boolean).join(' · ')),
-      el('p', [date.format(row.started), live ? 'Playing' : row.reason, row.source === 'steam' ? 'Steam presence' : row.source==='confirmed'?'Confirmed timer':'Finder join', sourceName(row),row.scoreAt?'Score at '+new Date(row.scoreAt).toLocaleTimeString():null].filter(Boolean).join('  ·  ')));
+      el('p', [date.format(row.started), live ? 'Playing' : row.reason, row.source === 'steam' ? 'Steam presence' : row.source==='confirmed'?'Confirmed timer':row.source==='roster'?'Server roster':'Finder join', sourceName(row),row.scoreAt?'Score at '+new Date(row.scoreAt).toLocaleTimeString():null].filter(Boolean).join('  ·  ')));
     const grid = el('div', '', 'session-grid');
     const lobby = stat('Lobby FACEIT', m.level);
     if (row.faceit != null) {
@@ -96,6 +96,8 @@
 
   function sourceName(row) {
     if (row.tracking!=='basic') return 'GSI';
+    if(row.statsSource==='provider' && row.matchMethod==='profile')return 'Auto · Steam name + avatar';
+    if(row.statsSource==='provider' && row.matchMethod==='id')return 'Auto · Steam ID';
     return row.statsSource==='provider'?'Selected CYBERSHOKE row':row.statsSource==='manual'?'Manual score':'Time only';
   }
   function button(label,fn) {
@@ -140,6 +142,7 @@
     $('score-cancel').onclick=()=>dialog.close();
     dialog.showModal();
   }
+  let manualSession='';
   function controls() {
     const box=$('dm-controls'), a=data.active, hint=data.pending, board=data.choices;
     const previous=$('dm-player')?.dataset.session===a?.id?$('dm-player')?.value:null;
@@ -148,14 +151,20 @@
       submit(payload).catch(e=>$('dm-feedback').textContent=e.message);
     };
     box.replaceChildren();
+    const manual=id=>{
+      box.append(button(manualSession===id?'Hide manual options':'Manual options',()=>{
+        manualSession=manualSession===id?'':id;controls();
+      }));
+      return manualSession===id;
+    };
     if (hint) {
-      box.append(el('span',hint.provider+' · '+mapName(hint)+' — confirm once you are playing.'),
-        button('I joined · Start timer',()=>act({action:'start',id:hint.id})));
+      box.append(el('span',hint.provider+' · '+mapName(hint)+' — checking for your Steam profile…'));
+      if(manual(hint.id))box.append(button('I joined · Start timer',()=>act({action:'start',id:hint.id})));
     } else if (a?.tracking==='basic') {
       if (a.provider==='CYBERSHOKE' && !a.manualOnly) {
-        box.append(el('span',board?.lost?'Row lost. Choose your name again.':board?.selected?'Following '+board.selected:
-          board?.names?.length?'Select your unique name to track this scoreboard.':'Waiting for a unique scoreboard row…'));
-        if (board?.names?.length) {
+        box.append(el('span',board?.lost?'Score paused. Check your row in Manual options.':board?.selected?'Following '+board.selected:
+          board?.names?.length?'Time recorded · No unique Steam match yet.':'Checking the live scoreboard…'));
+        if (board?.names?.length && manual(a.id)) {
           const pick=el('select');pick.id='dm-player';pick.setAttribute('aria-label','Your CYBERSHOKE name');
           pick.dataset.session=a.id;
           pick.append(new Option('Choose your name',''),...board.names.map(name=>new Option(name,name)));
@@ -169,10 +178,10 @@
       if (a.source==='confirmed') box.append(el('small','Stop when you leave · 3h max.'));
       box.append(button('Stop timer',()=>act({action:'stop',id:a.id})));
     } else if (!a && data.status==='waiting') {
-      const hints={hidden:'Steam is hiding your server. Join via Finder and confirm here.',
+      const hints={hidden:'Steam is hiding your server. Join CYBERSHOKE via Finder for automatic matching.',
         unavailable:'Steam is unavailable. You can still confirm a Finder join.',
         unknown:'No matching DM server in the provider catalogs.',stopped:'Timer stopped.'};
-      box.append(el('span',!data.steamKey?'Without a Steam Web API key, confirm a Finder join here or enable GSI.':
+      box.append(el('span',!data.steamKey?'Join CYBERSHOKE via Finder. Auto matching needs a saved Steam name and avatar or a server Steam ID.':
         hints[data.signal]||'Auto detection on · Waiting for a visible Steam server address.'));
     }
     box.hidden=!box.childElementCount;
@@ -286,6 +295,7 @@
       void poll();
     }
   };
+  if (window.__dmSessionsAtLaunch) show(true);
   document.addEventListener('visibilitychange', poll);
   setInterval(poll, 8000);
   void poll();

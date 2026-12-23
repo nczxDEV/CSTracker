@@ -11,6 +11,12 @@ describe('observed ELO history', () => {
     service = new EloHistoryService({ connection: db } as unknown as DatabaseService);
   });
   afterEach(() => db.close());
+  it('ignores a stale profile lookup after a newer HQ observation', () => {
+    service.record('id', 1890, '2026-02-01T10:00:00Z');
+    service.record('id', 1840, '2026-02-01T09:00:00Z');
+    service.record('id', 1905, '2026-02-01T11:00:00Z');
+    expect(service.history('id').map(p => p.elo)).toEqual([1890, 1905]);
+  });
   it('preserves existing rows and reports change across uneven observations without predicting matches', () => {
     const insert = db.prepare('INSERT INTO elo_history VALUES (?, ?, ?, ?)');
     insert.run('1', 'player', 1200, '2026-01-01T00:00:00Z');

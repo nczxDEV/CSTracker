@@ -4,10 +4,6 @@
 // this is "who am I" (the local user running this copy of CS Tracker),
 // not "who have I looked up/saved". See the backend's AuthModule.
 //
-// The Account tab is NOT one of the permanent nav-tab buttons
-// (Overview/Appearance/...) - it's only ever reachable via the header's
-// avatar button (see the click handler at the bottom of this file),
-// same idea as clicking your own profile picture in Discord/Steam.
 (function () {
   const ACCOUNT_BACKEND_URL = "http://127.0.0.1:3000";
   let generation=0, disconnecting=false, retryProfile=null;
@@ -86,7 +82,7 @@
     const steam = status.steam;
     const anyLinked = Boolean(faceit || steam);
 
-    // Header avatar (top-right button) + Account tab's own header card -
+    // Sidebar avatar + Account tab's own header card -
     // both mirror whichever account is linked, preferring FACEIT's
     // display name/avatar (closer to how the user identifies themselves
     // in-game) when both are linked.
@@ -114,22 +110,26 @@
     renderAvatar(els.headerAvatar, primaryName, primaryAvatar);
     els.headerName.textContent = anyLinked ? primaryName || "Your connected profile" : "Make it your HQ.";
     els.headerSub.textContent = anyLinked
-      ? [faceit ? "FACEIT linked" : null, steam ? "Steam linked" : null].filter(Boolean).join(" \u00b7 ")
+      ? [faceit ? (directLink(faceit) ? "FACEIT linked" : "FACEIT via Steam") : null, steam ? "Steam linked" : null].filter(Boolean).join(" \u00b7 ")
       : "Connect your FACEIT identity. Your progress follows.";
 
+    const configured = status.capabilities?.faceit === true;
+    els.faceitLoginBtn.disabled = !configured;
+    els.faceitLoginBtn.style.display = directLink(faceit) ? 'none' : '';
+    document.getElementById('faceit-oauth-info').hidden = configured || directLink(faceit);
     // FACEIT row
     if (faceit) {
       const level = faceit.extra?.level;
       const elo = faceit.extra?.elo;
       const detail = [level ? `Level ${level}` : null, elo ? `${elo} ELO` : null].filter(Boolean).join(" \u00b7 ");
       els.faceitName.textContent = detail ? `${faceit.displayName} \u00b7 ${detail}` : faceit.displayName || "Linked";
-      els.faceitLoginBtn.style.display = "none";
+
       els.faceitUnlinkBtn.style.display = faceit.extra?.identitySource === 'steam-data-api' ? 'none' : '';
       if (faceit.extra?.identitySource === 'steam-data-api') els.faceitName.textContent += ' · Found via Steam';
     } else {
       els.faceitName.textContent = "Not connected";
       if (status.capabilities?.faceit === false) els.faceitName.textContent = steam ? 'No FACEIT profile found yet. Check your FACEIT Data API key in Setup & GSI.' : 'Connect Steam to find your FACEIT profile automatically.';
-      els.faceitLoginBtn.style.display = status.capabilities?.faceit === false ? 'none' : '';
+
       els.faceitUnlinkBtn.style.display = "none";
     }
 
@@ -145,6 +145,10 @@
       els.steamUnlinkBtn.style.display = "none";
     }
 
+  }
+
+  function directLink(account) {
+    return Boolean(account?.providerUserId && account.extra?.identitySource !== 'steam-data-api');
   }
 
   function normalize(status) {
@@ -187,7 +191,7 @@
       elapsedMs += intervalMs;
       const status = await loadStatus();
       if (pendingProvider !== provider) return;
-      const linked = provider === "faceit" ? status?.faceit : status?.steam;
+      const linked = provider === "faceit" ? directLink(status?.faceit) : status?.steam;
       if (linked) {
         pendingProvider = null; cancelButton.hidden = true;
         clearInterval(pollTimer);
@@ -212,7 +216,7 @@
       const status = await loadStatus();
       if (!status) return;
       if (status.capabilities?.[provider] === false) throw new Error('FACEIT OAuth client credentials and a registered callback must be configured by the app developer. You can still look up players using the Data API.');
-      if (status[provider]) { els.loginStatus.textContent = 'Already linked. Unlink first to switch accounts.'; return; }
+      if (provider === "faceit" ? directLink(status.faceit) : status.steam) { els.loginStatus.textContent = 'Already linked. Unlink first to switch accounts.'; return; }
       await openInSystemBrowser(`http://localhost:3000/auth/${provider}/login`);
       els.loginStatus.textContent = 'Complete sign-in in your browser. Waiting for the callback…';
       startPollingForLinkChange(provider);

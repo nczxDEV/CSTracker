@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>CS Tracker Setup</title>
+    <link rel="stylesheet" href="intro.css" />
+  </head>
+  <body>
+    <div id="boot" role="status">
+      <div class="b"></div>
+      <div id="msg"></div>
+      <div id="load"><i></i></div>
+    </div>
+    <canvas id="c" aria-hidden="true"></canvas>
+    <main>
+      <svg
+        id="logo"
+        viewBox="100 100 1074 1074"
+        fill="none"
+        stroke-linecap="round"
+        role="img"
+        aria-label="CS Tracker logo"
+      >
+        <g class="ring">
+          <path
+            style="--s: 24deg"
+            stroke="#027dd3"
+            stroke-width="107"
+            d="M973 333A453 453 0 1 0 983 927"
+          />
+        </g>
+        <g class="ring">
+          <path
+            style="--s: -55deg"
+            stroke="#7bbef0"
+            stroke-width="100"
+            d="M593 326A314 314 0 1 1 341 706"
+          />
+        </g>
+        <g class="ring">
+          <path
+            style="--s: 40deg"
+            stroke="#3d7bff"
+            stroke-width="101"
+            d="M781 527A182 182 0 1 0 783 744"
+          />
+        </g>
+      </svg>
+      <div id="text">
+        <section>
+          <h1>All your stats in one place</h1>
+          <p>CS Tracker brings Steam, FACEIT and Leetify together.</p>
+          <div class="bars"></div>
+        </section>
+        <section>
+          <h1>Demo reviews on the run</h1>
+          <p>Replay the round, spot the mistake, queue again.</p>
+          <svg
+            class="map"
+            viewBox="0 0 420 150"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M20 120C90 20 160 140 240 60S380 40 400 110"
+              fill="none"
+              stroke="#7bbef0"
+              stroke-width="3"
+              stroke-dasharray="6 8"
+            />
+            <circle r="10" fill="#027dd3" />
+            <circle r="8" fill="#10386b" style="animation-delay: -1.4s" />
+            <circle r="8" fill="#7bbef0" style="animation-delay: -2.7s" />
+          </svg>
+        </section>
+        <section>
+          <h1>Plug in and power up</h1>
+          <p>
+            All keys are optional. Continue saves entered keys locally. Blank
+            fields keep existing keys.
+          </p>
+          <div id="keys"></div>
+          <button id="test">Test API keys</button
+          ><small id="status" role="status"></small>
+        </section>
+        <section>
+          <h1>Your next win starts here</h1>
+          <p>
+            Setup is complete. You can change your keys in the Control Panel.
+          </p>
+        </section>
+      </div>
+    </main>
+    <script src="intro.js"></script>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo Studio · CS Tracker</title><link rel="stylesheet" href="demo-studio.css"><link rel="stylesheet" href="demo-loaders.css"><link rel="stylesheet" href="demo-coach.css"><link rel="stylesheet" href="demo-feed.css"><link rel="stylesheet" href="identity.css"><link rel="stylesheet" href="demo-radar.css"><link rel="stylesheet" href="appearance.css"><link rel="stylesheet" href="controls.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo Studio · CS Tracker</title><link rel="stylesheet" href="demo-studio.css"><link rel="stylesheet" href="demo-loaders.css"><link rel="stylesheet" href="demo-coach.css"><link rel="stylesheet" href="demo-feed.css"><link rel="stylesheet" href="identity.css"><link rel="stylesheet" href="demo-radar.css"><link rel="stylesheet" href="appearance.css"><link rel="stylesheet" href="controls.css"><link rel="stylesheet" href="studio-cinema.css"></head>
 <body class="studio-window">
   <canvas class="app-scene" aria-hidden="true"></canvas>
   <div class="app-backdrop" aria-hidden="true"></div>
@@ -8,7 +8,7 @@
   <script src="cyberpunk-bg.js"></script>
   <script src="teamspirit-bg.js"></script>
   <script src="settings-store.js"></script>
-<header class="studio-header"><div><img class="studio-icon" src="assets/logo-mark-hd.png" alt=""> <strong>DEMO STUDIO</strong><span class="muted"> / CS TRACKER</span></div><div class="header-actions"><button id="studio-home-btn" type="button" hidden>← Past demos</button><span id="demo-file-name">Local replay</span><button id="studio-settings-btn" aria-haspopup="dialog" type="button">Settings</button><button id="demo-import-btn" class="primary">Import .dem</button></div></header>
+<header class="studio-header"><div><img class="studio-icon" src="assets/logo-mark-hd.png" alt=""> <strong>DEMO STUDIO 3.0</strong><span class="muted"> / CS TRACKER</span></div><div class="header-actions"><button id="studio-home-btn" type="button" hidden>← Past demos</button><span id="demo-file-name">Local replay</span><button id="studio-settings-btn" aria-haspopup="dialog" type="button">Settings</button><button id="demo-import-btn" class="primary">Import .dem</button></div></header>
 <div id="demo-import-status" role="status" aria-live="polite"></div>
 <dialog id="studio-settings" aria-labelledby="studio-settings-title">
   <form method="dialog"><h2 id="studio-settings-title">Demo Studio settings</h2><button aria-label="Close settings">Done</button></form>
@@ -25,14 +25,27 @@
   <button type="button" id="studio-defaults">Restore defaults</button>
 </dialog>
 <main><div id="studio-home"><div class="studio-library-content">
-<section id="demo-empty" class="empty"><span class="eyebrow">POST-MATCH ANALYSIS</span><h1>Every round.<br>Another perspective.</h1><p>Import a CS2 demo to explore movement, utility and the economy.<br>Your recording stays on this PC.</p><div class="empty-tags"><span>2D REPLAY</span><span>GRENADES</span><span>ECONOMY</span></div></section><section class="past-demos"><div class="section-heading">PAST DEMOS <span>Saved on this PC</span></div><input id="past-demo-search" type="search" placeholder="Search map, filename or player…" aria-label="Search past demos"><div id="past-demo-list"></div></section></div><section class="coach-entry-section" aria-label="AI coach configuration"><button class="coach-entry" id="coach-setup-entry" type="button"><img src="assets/ai-coach.png" alt="AI coach"><span><strong>AI Coach Setup</strong><small>Configure your personal round coach ↗</small></span></button></section></div>
+<section id="demo-empty" class="empty"><span class="eyebrow">POST-MATCH ANALYSIS</span><h1>Every round.<br>Another perspective.</h1><p>Import a CS2 demo to explore movement, utility and the economy.<br>Replay and recorded voice are cached on this PC.</p><div class="empty-tags"><span>3D REPLAY</span><span>MULTI POV</span><span>GHOST COMPARISON</span></div></section><section class="past-demos"><div class="section-heading">PAST DEMOS <span>Saved on this PC</span></div><input id="past-demo-search" type="search" placeholder="Search map, filename or player…" aria-label="Search past demos"><div id="past-demo-list"></div></section></div><section class="coach-entry-section" aria-label="AI coach configuration"><button class="coach-entry" id="coach-setup-entry" type="button"><img src="assets/ai-coach.png" alt="AI coach"><span><strong>AI Coach Setup</strong><small>Configure your personal round coach ↗</small></span></button></section></div>
 <div id="demo-workspace" hidden>
 <div id="legacy-replay" hidden>Older replay · Import the original .dem again for round MVPs and precise C4 positions. Your previous bookmarks stay with this copy.</div>
 <div class="match-heading"><div class="replay-match-identity"><strong id="demo-map-name"></strong><div id="demo-match-score" aria-label="Match score"><span class="score-ct">CT <b id="demo-score-ct">—</b></span><span class="score-divider">:</span><span class="score-t"><b id="demo-score-t">—</b> T</span></div><strong id="demo-round-title"></strong><span id="demo-match-meta"></span></div><button id="demo-objective" type="button" hidden><span>C4</span><strong id="objective-label"></strong></button>
 <div class="studio-tools"><button id="demo-statboard-btn" type="button">Stat board</button><button id="demo-inspector-toggle" type="button" aria-expanded="false" aria-controls="demo-inspector">Analysis inspector</button></div></div>
+<div id="cinema">
+<nav aria-label="Replay view" id="cine-modes">
+<button data-view="radar" aria-pressed="true">Radar</button>
+<button data-view="orbit">3D Orbit</button>
+<button data-view="pov">Multi POV</button>
+<button data-view="director">Cinematic</button>
+<button data-view="ghost">Ghost</button>
+<button data-view="heat">Death heatmap</button>
+<button data-view="matrix">Duel matrix</button>
+</nav>
+<div id="cine-audio"><button id="voice-toggle" aria-pressed="false">Voice off</button><select id="voice-speaker" aria-label="Voice channel" hidden></select></div>
+</div>
+<div id="cine-controls" hidden></div>
 <section class="arena">
 <aside class="team-panel ct"><div class="team-heading"><span>COUNTER-TERRORISTS</span><span>CT</span></div><div id="demo-ct-economy" class="economy-summary"></div><div id="demo-ct-players"></div></aside>
-<div class="map-stage"><div class="map-tools"><button id="demo-layer-btn" hidden>Lower level</button><label><input id="demo-utility-toggle" type="checkbox" checked> Utility</label><label><input id="demo-names-toggle" type="checkbox" checked> Names</label><label><input id="demo-trails-toggle" type="checkbox" checked> Trails</label><button id="demo-zoom-reset">Reset view</button></div><div class="demo-radar-wrap"><canvas id="demo-radar" width="1024" height="1024" aria-label="Interactive 2D round replay"></canvas><div id="demo-radar-message" hidden></div><section id="round-result" hidden role="status">
+<div class="map-stage"><div class="map-tools"><button id="demo-layer-btn" hidden>Lower level</button><label><input id="demo-utility-toggle" type="checkbox" checked> Utility</label><label><input id="demo-names-toggle" type="checkbox" checked> Names</label><label><input id="demo-trails-toggle" type="checkbox" checked> Trails</label><button id="demo-zoom-reset">Reset view</button></div><div class="demo-radar-wrap"><canvas id="demo-radar" width="1024" height="1024" aria-label="Interactive 2D round replay"></canvas><div id="cine-stage" hidden><canvas id="cine-webgl"></canvas><div id="cine-labels"></div></div><div id="cine-matrix" hidden></div><div id="demo-radar-message" hidden></div><section id="round-result" hidden role="status">
 <button id="result-close" aria-label="Dismiss round result">×</button>
 <strong id="result-title"></strong><small id="result-reason"></small>
 <div id="result-award"><span aria-hidden="true">★</span> MVP <b id="result-name"></b><span id="result-bonus"></span></div>
@@ -93,4 +106,4 @@
     <small class="loader-estimate">Estimated progress</small>
   </div>
 </div>
-<script src="analysis-window.js"></script><script src="demo-loaders.js"></script><script src="demo-spots.js"></script><script src="demo-math.js"></script><script src="demo-coach.js"></script><script src="demo-home.js"></script><script src="demo-review.js"></script><script src="demo-statboard.js"></script><script src="demo-objective.js"></script><script src="demo-radar.js"></script><script src="demo-analyzer.js"></script></body></html>
+<script src="analysis-window.js"></script><script src="demo-loaders.js"></script><script src="demo-spots.js"></script><script src="demo-math.js"></script><script src="demo-coach.js"></script><script src="demo-home.js"></script><script src="demo-review.js"></script><script src="demo-statboard.js"></script><script src="demo-objective.js"></script><script src="demo-radar.js"></script><script src="studio-model.js"></script><script src="studio-voice.js"></script><script src="studio-scene.js"></script><script src="studio-cinema.js"></script><script src="demo-analyzer.js"></script></body></html>

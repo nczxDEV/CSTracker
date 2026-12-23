@@ -9,8 +9,8 @@ function onboarding(saved={}){
  const els={},steps=[],skips=[];let removed=false;
  function el(id){return els[id]??=( {handlers:{},classList:{add(){},remove(){},toggle(){}},addEventListener(k,f){this.handlers[k]=f;},remove(){removed=true;}});}
  skips.push(el('skip'));
- el('onboarding-overlay').hidden=true;
- const context={document:{getElementById:el,querySelectorAll:q=>q.includes('skip-setup')?skips:steps},localStorage:{getItem:k=>saved[k]??null,setItem:(k,v)=>saved[k]=v,removeItem:k=>delete saved[k]},setTimeout:()=>1,AbortSignal,CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail;}},fetch:async()=>({ok:true,json:async()=>({faceitConfigured:true,steamConfigured:true})}),dispatchEvent:()=>{},activateTab:()=>{}};context.window=context;vm.runInNewContext(fs.readFileSync('src/onboarding.js','utf8'),vm.createContext(context));return{context,els,saved,skips};
+ Object.assign(el('onboarding-overlay'),{hidden:true,append(frame){this.frame=frame},showModal(){this.open=true},close(){this.open=false},replaceChildren(){this.frame=null}});
+ const context={document:{createElement:()=>({}),getElementById:el,querySelectorAll:q=>q.includes('skip-setup')?skips:steps},localStorage:{getItem:k=>saved[k]??null,setItem:(k,v)=>saved[k]=v,removeItem:k=>delete saved[k]},setTimeout:()=>1,AbortSignal,CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail;}},fetch:async()=>({ok:true,json:async()=>({faceitConfigured:true,steamConfigured:true})}),dispatchEvent:()=>{},activateTab:()=>{}};context.window=context;vm.runInNewContext(fs.readFileSync('src/onboarding.js','utf8'),vm.createContext(context));return{context,els,saved,skips};
 }
 test('a signed-in account resolving after the welcome keeps setup hidden',async()=>{
  for (const provider of ['steam','faceit']) {
@@ -25,7 +25,23 @@ test('a signed-in account resolving after the welcome keeps setup hidden',async(
   assert.equal(b.els['onboarding-overlay'].hidden,true);
  }
 });
-test('configured keys and legacy skipped flag do not bypass the new introduction; Skip persists completion',async()=>{
- const b=onboarding({'cstracker-setup-skipped':'true'});let done=false;const completion=b.context.OnboardingWizard.checkAndShow().then(()=>done=true);await new Promise(r=>setImmediate(r));assert.equal(done,false);assert.equal(b.els['onb-continue-step1-btn'].disabled,false);b.skips[0].handlers.click();await completion;assert.equal(b.saved['cstracker-glacial-onboarding-complete'],'true');
- const restart=onboarding(b.saved);assert.equal(await restart.context.OnboardingWizard.checkAndShow(),true);
+
+test('first launch uses one wizard, completion persists across restart',async()=>{
+ const b=onboarding({'cstracker-setup-skipped':'true'});
+ const wizard=b.context.OnboardingWizard;
+ const completion=wizard.checkAndShow();
+ assert.equal(completion,wizard.checkAndShow());
+ await new Promise(r=>setImmediate(r));
+ const dialog=b.els['onboarding-overlay'];
+ assert.equal(dialog.open,true);
+ assert.equal(dialog.frame.src,'setup.html');
+ wizard.reveal();
+ wizard.finish();
+ wizard.finish();
+ assert.equal(await completion,true);
+ assert.equal(dialog.open,false);
+ assert.equal(dialog.frame,null);
+ const restart=onboarding(b.saved);
+ assert.equal(await restart.context.OnboardingWizard.checkAndShow(),true);
+ assert.equal(restart.els['onboarding-overlay'].hidden,true);
 });

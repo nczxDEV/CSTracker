@@ -33,7 +33,7 @@
   const banner = document.getElementById('update-banner');
   document.getElementById('update-banner-dismiss')?.addEventListener('click', () => { banner.hidden = true; });
   document.getElementById('update-banner-view')?.addEventListener('click', () => {
-    document.querySelector('[data-tab-target="tab-overview"]')?.click();
+    document.querySelector('[data-tab-target="tab-setup"]')?.click();
     els.installBtn?.scrollIntoView({behavior:'smooth', block:'center'});
     els.installBtn?.focus();
   });

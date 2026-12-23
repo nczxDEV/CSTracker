@@ -62,7 +62,7 @@ describe('DM practice sessions',()=>{
     owner=null;expect(service.join(ip).armed).toBe(false);owner=id;
     service.join(ip);await settle();packet();packet(5,2,null);
     expect(create().history().history[0]).toMatchObject({reason:'Tracker stopped',headshots:null});
-    owner=other;expect(service.history().history).toEqual([]);
+    owner=other;expect(service.history()).toMatchObject({steamId:other,history:[]});
     owner=null;expect(service.history().status).toBe('unlinked');
     owner=id;expect(service.history().history[0].reason).toBe('Account changed');
   });
@@ -132,6 +132,25 @@ describe('DM practice sessions',()=>{
     expect(service.control(update).history[0]).toMatchObject({kills:4,deaths:0,statsSource:'manual'});
     owner=other;expect(()=>service.control(update)).toThrow();
     expect(getPlayerSummary).not.toHaveBeenCalled();
+  });
+  it('starts on a recent Finder arrival with hidden address and stops after leaving',async()=>{
+    const avatar='a'.repeat(40);
+    steamKey=true;profile={steamid:id,gameid:730,personaname:'Local',avatarfull:'https://avatars.steamstatic.com/'+avatar+'_full.jpg'};
+    service.join(ip);await settle();
+    const row={name:'Local',avatar,seconds:4,kills:2,deaths:1,hs:1};
+    scoreboard.mockResolvedValueOnce([row]);
+    await service.pollBasic();
+    expect(service.history().active).toMatchObject({source:'roster',kills:2,matchMethod:'profile'});
+    clock+=15000;scoreboard.mockResolvedValueOnce([{...row,seconds:19,kills:7}]);await service.pollBasic();
+    for(let i=0;i<2;i++){clock+=15000;scoreboard.mockResolvedValueOnce([]);await service.pollBasic();}
+    expect(service.history().history[0]).toMatchObject({kills:7,reason:'Left scoreboard'});
+  });
+  it('does not match by name alone, but follows the exact Steam ID',async()=>{
+    steamKey=true;profile={steamid:id,gameid:730,gameserverip:ip,personaname:'Local'};
+    await service.pollBasic();expect(service.history().active!.kills).toBeNull();
+    const row={name:'Changed',steamId:id,seconds:30,kills:8,deaths:4,hs:5};
+    clock+=15000;scoreboard.mockResolvedValueOnce([row]);await service.pollBasic();
+    expect(service.history().active).toMatchObject({kills:8,matchMethod:'id'});
   });
   it('keeps one session when GSI starts mid-practice',async()=>{
     steamKey=true;profile={steamid:id,gameid:730,gameserverip:ip};

@@ -1,4 +1,4 @@
-// Post-match 2D replay. All demo parsing happens in the local Tauri process.
+// Post-match replay. All demo parsing happens in the local Tauri process.
 (() => {
   const $ = (id) => document.getElementById(id);
   const ui = {
@@ -13,6 +13,15 @@
     events: $("demo-event-list"),
   };
   const ctx = ui.canvas.getContext("2d");
+  const cinema = StudioCinema({
+    draw, mapPoint, onFloor:p=>onFloor(p),pause:()=>{playing=false;updatePlaybackUi();},
+    jump: async (number,tick) => {
+      if(ui.timeline.disabled) return;
+      const active=summary;
+      if(round.summary.number!==number) await loadRound(number);
+      if(summary===active && round?.summary.number===number) seekTo(tick);
+    }
+  });
   let mapData = null;
   let summary = null;
   let round = null;
@@ -78,6 +87,7 @@
     return round ? (currentTick - round.summary.startTick) / summary.tickRate : 0;
   }
   function updatePlaybackUi() {
+    if (!playing) cinema.silence();
     if (round) {
       const score = window.DemoMath.roundScore(summary.rounds, round.summary, currentTick);
       $("demo-score-ct").textContent = score?.ct ?? "—";
@@ -237,6 +247,7 @@
         x: player.x + (next.x - player.x) * pair.fraction,
         y: player.y + (next.y - player.y) * pair.fraction,
         z: player.z + (next.z - player.z) * pair.fraction,
+        pitch: player.pitch == null ? null : player.pitch + ((next.pitch ?? player.pitch)-player.pitch)*pair.fraction,
         yaw: window.DemoMath.interpolateYaw(player.yaw, next.yaw, pair.fraction),
       };
     });
@@ -272,6 +283,7 @@
   }
   $("demo-objective").onclick = () => {
     if (!round || ui.timeline.disabled) return;
+    cinema.radar();
     const bomb = objectiveAt(visiblePlayers()), p = bomb.position;
     if (!p) return;
     const q = mapPoint(p.x,p.y);
@@ -344,8 +356,10 @@
       ctx.stroke();
     }
     if (image) ctx.drawImage(image, 0, 0);
-    if (!mapData?.[summary.mapName]) {ctx.restore();return;}
+    cinema.paint({ctx,image,names:$("demo-names-toggle").checked,areas:$("demo-utility-toggle").checked?round.areas:[],players,bomb,tick:currentTick,selectedPlayer,zoom,playing,speed:Number(ui.speed.value),lowerLevel,scale:mapData?.[summary.mapName]?.scale});
+    if (!mapData?.[summary.mapName] || !$("cine-stage").hidden || !$("cine-matrix").hidden) {ctx.restore();return;}
     DemoRadar.sites(ctx,callouts,mapPoint,onFloor);
+    if(ui.workspace.dataset.view==="heat"){ctx.restore();return;}
     if ($("demo-utility-toggle").checked) drawUtility();
     for (const event of round.events) {
       const age = (currentTick - event.tick) / summary.tickRate;
@@ -411,6 +425,7 @@
       const cash = textElement("span", money(player.money), "player-cash"); cash.title = "Current money";
       row.append(button, cash);
       button.addEventListener("click", () => {
+        cinema.reset();
         selectedPlayer = player.id === selectedPlayer ? null : player.id;
         if (selectedPlayer && !onFloor(player)) setFloor(!lowerLevel);
         renderPlayers(); draw();
@@ -534,6 +549,7 @@
       eventPlayers = new Map(result.frames.flatMap(f => f.players).filter(p => p.name !== "Unknown").map(p => [p.id, p]));
       lastRosterFrame = -1;
       currentTick = result.summary.startTick;
+      cinema.openRound(round, eventPlayers);
       selectedPlayer = null;
       ui.roundTitle.textContent = result.summary.isKnifeRound ? `Knife round · ${number}` : `Round ${number}`;
       renderRounds(); renderTimelineEvents(); renderEvents(); renderInspectorEvents(); renderEconomy(); renderPlayers(); updatePlaybackUi(); draw();
@@ -554,13 +570,13 @@
     try {
       await window.DemoHome.runLoading(async begin => {
         beginImportLoading = name => begin(name, "Reading demo…", "IMPORTING DEMO");
-        playing = false;
+        playing = false;updatePlaybackUi();
         setStatus("Choose a .dem file…");
         try {
           const result = await invoke("import_cs2_demo");
           if (!result) { setStatus(""); return false; }
           beginImportLoading(result.fileName);
-          setStatus("Building 2D replay…");
+          setStatus("Building replay…");
           await showDemo(result);
         } finally {
           beginImportLoading = undefined;
@@ -572,6 +588,7 @@
   async function showDemo(result) {
       ++loadingRound; playing = false; previousFrameTime = 0;
       summary = result;
+      cinema.open(summary);
       renderBookmarks();
       loadCallouts(summary.mapName);
       zoom = 1; panX = 0; panY = 0;
@@ -695,7 +712,7 @@
   });
   ui.canvas.addEventListener("pointerup",()=>{dragging=null;});
   ui.canvas.addEventListener("pointercancel",()=>{dragging=null;});
-  $("demo-zoom-reset").addEventListener("click",()=>{fitRadar();draw();});
+  $("demo-zoom-reset").addEventListener("click",()=>{cinema.reset();fitRadar();draw();});
   const prefsKey = "cstracker-studio-layers-v1";
   const defaults = {simple:false,trails:true,cones:true,grid:true,names:true,utility:true,feed:true,details:true};
   const prefs = {...defaults};

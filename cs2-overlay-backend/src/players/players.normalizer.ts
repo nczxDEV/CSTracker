@@ -48,6 +48,7 @@ export class PlayersNormalizer {
       // the Steam avatar was used, leaving a blank avatar in that case.
       profile.avatarUrl = profile.avatarUrl ?? faceitPlayer.avatar ?? null;
       profile.faceit = {
+        playerId: faceitPlayer.player_id,
         nickname: faceitPlayer.nickname ?? null,
         level:
           faceitPlayer.games?.cs2?.skill_level ??

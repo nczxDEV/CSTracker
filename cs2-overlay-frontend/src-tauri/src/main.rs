@@ -579,6 +579,8 @@ fn main() {
             demo_analyzer::coach::generate_round_review,
             demo_analyzer::coach::list_coach_models,
             prepare_for_update,
+            demo_analyzer::library::studio_reference,
+            demo_analyzer::studio_index,
             demo_analyzer::library::list_past_demos,
             demo_analyzer::library::player_hq_demo_metrics,
             demo_analyzer::library::open_past_demo,

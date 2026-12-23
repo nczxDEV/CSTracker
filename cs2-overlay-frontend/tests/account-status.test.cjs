@@ -31,3 +31,13 @@ test('Steam ID remains visible without a key and late reads cannot undo disconne
   assert.equal(b.context.CSTrackerAccountStatus.steam,null);
   assert.equal(b.nodes['steam-login-btn'].style.display,'');
 });
+test('Steam discovery never hides available OAuth or reports direct sign-in', async()=>{
+ const faceit={providerUserId:'player',displayName:'Player',extra:{identitySource:'steam-data-api',steamId:linked.steam.providerUserId}};
+ for(const enabled of [true,false]){
+  const b=boot(async()=>reply({...linked,faceit,capabilities:{faceit:enabled}}));
+  await b.ready;
+  assert.equal(b.nodes['faceit-login-btn'].style.display,'');
+  assert.equal(b.nodes['faceit-login-btn'].disabled,!enabled);
+  assert.equal(b.nodes['faceit-unlink-btn'].style.display,'none');
+ }
+});

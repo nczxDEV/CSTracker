@@ -96,7 +96,8 @@
     const flag = countryFlag(profile.faceit?.country);
     const level = profile.faceit?.level;
     const elo = profile.faceit?.elo;
-    const name = profile.faceit?.nickname || profile.nickname || "Unknown";
+    const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+    const name = escape(profile.faceit?.nickname || profile.nickname || 'Unknown');
     const region = profile.faceit?.region ? profile.faceit.region.toUpperCase() : null;
 
     return `
@@ -105,7 +106,7 @@
         <div class="ps-hero-grid-lines"></div>
         <div class="ps-hero-main">
           <div class="ps-avatar-ring">
-            <div class="ps-avatar" style="${profile.avatarUrl ? `background-image:url('${profile.avatarUrl}')` : ""}">
+            <div class="ps-avatar">
               ${profile.avatarUrl ? "" : name.slice(0, 2).toUpperCase()}
             </div>
             <img class="ps-level-badge" src="${levelIconPath(level, elo)}" alt="FACEIT level ${level ?? "?"}" title="FACEIT Level ${level ?? "N/A"}" />
@@ -159,23 +160,6 @@
           </div>`,
           )
           .join("")}
-      </div>`;
-  }
-
-  function buildRecentResultsHtml(profile) {
-    const results = profile.recentResults || [];
-    const pills = results.length
-      ? results
-          .map(
-            (r) =>
-              `<span class="recent-badge ${r === "W" ? "win" : r === "L" ? "loss" : "na"}">${r === "W" ? "W" : r === "L" ? "L" : "?"}</span>`,
-          )
-          .join("")
-      : '<span class="na">No recent match history available</span>';
-    return `
-      <div class="ps-card">
-        <h2>Recent Results</h2>
-        <div class="recent-badges ps-recent-badges">${pills}</div>
       </div>`;
   }
 
@@ -247,7 +231,7 @@
         ${leetifyAttributionHtml}
       </div>`;
 
-    return `<div class="ps-secondary-grid">${premierHtml}${leetifyHtml}</div>`;
+    return `<div class="ps-secondary-grid">${premier?.rating != null ? premierHtml : ""}${leetify ? leetifyHtml : ""}</div>`;
   }
 
   function buildMapStatsHtml(profile) {
@@ -285,15 +269,25 @@
       </div>`;
   }
 
+  const details = document.getElementById('ps-details');
+  function selectSection(name) {
+    details.querySelectorAll('[data-section]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.section === name)));
+    details.querySelectorAll('[data-view]').forEach(view => { view.hidden = view.dataset.view !== name; });
+  }
+  details.querySelectorAll('[data-section]').forEach(button => button.onclick = () => selectSection(button.dataset.section));
+  let generation = 0;
   function renderProfile(profile) {
-    els.resultRoot.innerHTML =
-      buildHeroHtml(profile) +
-      buildStatsGridHtml(profile) +
-      `<div class="ps-secondary-grid">${buildRecentResultsHtml(profile)}${buildCommendationsHtml(profile)}</div>` +
-      buildRatingCardsHtml(profile) +
-      buildMapStatsHtml(profile) +
-      buildSafetyHtml(profile);
+    els.resultRoot.innerHTML = buildHeroHtml(profile);
+    document.getElementById('ps-lifetime').innerHTML = '<div class="ps-sample">FACEIT · Career stats</div>' + buildStatsGridHtml(profile);
+    document.getElementById('ps-ratings').innerHTML = buildRatingCardsHtml(profile);
+    document.getElementById('ps-maps').innerHTML = buildMapStatsHtml(profile);
+    document.getElementById('ps-profile').innerHTML = buildSafetyHtml(profile) + (profile.commendations ? buildCommendationsHtml(profile) : "");
+    document.getElementById('ps-impact').textContent = 'Loading match statistics…';
+    details.hidden = false;
+    selectSection('overview');
 
+    const avatar = els.resultRoot.querySelector('.ps-avatar');
+    if (/^https:\/\//i.test(profile.avatarUrl)) avatar.style.backgroundImage = 'url(' + JSON.stringify(profile.avatarUrl) + ')';
     const refreshBtn = document.getElementById("ps-refresh-btn");
     if (refreshBtn) {
       refreshBtn.addEventListener("click", () => {
@@ -330,12 +324,14 @@
   }
 
   async function lookupPlayer(nicknameRaw) {
-    const nickname = (nicknameRaw || "").trim();
+    const nickname = window.PlayerInsights.identifier(nicknameRaw);
     if (!nickname) {
-      setStatus("Enter a FACEIT nickname first.", true);
+      setStatus("Enter a FACEIT name, Steam ID or valid profile link.", true);
       return;
     }
     setStatus("");
+    const id = ++generation;
+    details.hidden = true;
     renderLoading(nickname);
     try {
       localStorage.setItem(PS_LAST_NICKNAME_KEY, nickname);
@@ -350,6 +346,7 @@
         throw new Error(typeof body?.message==='string'?body.message:`Lookup failed (${res.status}). Please retry.`);
       }
       const profile = await res.json();
+      if (id !== generation) return;
       if (!profile || (!profile.faceit && !profile.stats)) {
         renderError(`No FACEIT profile found for "${nickname}".`);
         return;
@@ -369,7 +366,7 @@
       // response) - see faceit-match-history.js.
       window.FaceitMatchHistory?.load(nickname);
     } catch (err) {
-      renderError(err?.message || String(err));
+      if (id === generation) renderError(err?.message || String(err));
     }
   }
 
@@ -404,7 +401,7 @@
         : status.steam?.providerUserId
           ? `steam:${status.steam.providerUserId}`
           : null;
-      if (!identifier) return;
+      if (!identifier || generation || els.input.value.trim()) return;
       els.input.value = identifier;
       lookupPlayer(identifier);
     } catch (err) {

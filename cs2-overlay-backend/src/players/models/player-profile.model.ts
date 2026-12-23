@@ -10,6 +10,7 @@ export interface PlayerProfile {
   avatarUrl: string | null;
 
   faceit: {
+    playerId?: string;
     nickname: string | null;
     level: number | null;
     elo: number | null;

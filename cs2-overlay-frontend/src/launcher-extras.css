@@ -1,24 +1,3 @@
-/* Keep the menu truly centered, regardless of shortcut or window state. */
-#launcher-nav .launcher-tool {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 9px;
-  height: 32px;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  color: #b2bfd2;
-  font: 650 12px var(--menu-font);
-  cursor: pointer;
-  transition: background .16s ease, color .16s ease;
-}
-#launcher-nav .launcher-tool[hidden] { display: none; }
-#launcher-nav .launcher-tool:hover { background: #ffffff10; color: #f5f9ff; }
-#launcher-nav .launcher-tool[aria-pressed=true] { color: #96c3ff; background: #4c8dff1a; }
-#quick-open { left: 10px; }
-#compact-window { right: 10px; }
 #quick-open kbd, #quick-close {
   border: 1px solid #ffffff24;
   border-radius: 5px;
@@ -29,7 +8,7 @@
 }
 #quick-close { padding: 5px 9px; cursor: pointer; }
 #quick-close:hover { background: #ffffff12; color: white; }
-#launcher-nav .launcher-tool svg, .quick-entry svg {
+#quick-open svg, .quick-entry svg {
   width: 16px;
   height: 16px;
   fill: none;
@@ -102,19 +81,11 @@
 }
 
 .launcher-compact #launcher { gap: 8px; padding: 9px; }
-.launcher-compact .launcher-header { padding: 7px 0; }
-.launcher-compact .launcher-header::before,
-.launcher-compact .launcher-hdr-title,
-.launcher-compact .launcher-hdr-sub,
-.launcher-compact .launcher-footer,
-.launcher-compact .hq-eyebrow { display: none; }
-.launcher-compact .launcher-logo { width: 91px; }
-.launcher-compact .account-avatar-btn { top: 10px; right: 13px; }
-.launcher-compact #launcher-nav { padding-block: 4px; }
+.launcher-compact .launcher-footer, .launcher-compact .hq-eyebrow { display:none; }
 .launcher-compact #launcher .launcher-tab-panel.active { gap: 9px; }
 .launcher-compact #launcher .launcher-section { padding: 12px; }
 .launcher-compact #player-hq { padding-top: 0; font-size: 13px; }
-.launcher-compact #player-hq h1 { font-size: 20px; margin: 0; }
+.launcher-compact #player-hq .hq-identity-name h1 { font-size: 10px; margin: 0 8px 0 0; }
 .launcher-compact #player-hq .hq-hero { padding: 0 0 4px; }
 .launcher-compact #player-hq .hq-identity { padding: 12px; gap: 10px; margin-bottom: 9px; }
 .launcher-compact #player-hq .hq-identity .hq-avatar { width: 54px; height: 54px; }

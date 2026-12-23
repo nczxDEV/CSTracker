@@ -81,12 +81,6 @@ const els = {
   trackedPlayerLossToggle: document.getElementById("tracked-player-loss-toggle"),
   trackedPlayerWinToggle: document.getElementById("tracked-player-win-toggle"),
   trackedPlayersList: document.getElementById("tracked-players-list"),
-  inlineRosterInput: document.getElementById("inline-roster-input"),
-  inlineAddRosterEntryBtn: document.getElementById("inline-add-roster-entry-btn"),
-  inlineRosterChips: document.getElementById("inline-roster-chips"),
-  inlineResolveBtn: document.getElementById("inline-resolve-btn"),
-  inlineClearBtn: document.getElementById("inline-clear-btn"),
-  inlineCompactToggleBtn: document.getElementById("inline-compact-toggle-btn"),
   inlineGsiBanner: document.getElementById("inline-gsi-banner"),
   inlineGsiLoadRosterBtn: document.getElementById("inline-gsi-load-roster-btn"),
   liveMatchStatusDot: document.getElementById("live-match-status-dot"),
@@ -855,142 +849,8 @@ els.quitCompletelyBtn.addEventListener("click", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Inline Tracker (Overview tab) - the "Current Match" (live GSI roster) and
-// "Manual Mode" (typed-in roster) sections both render into this SAME
-// tracker instance/result area via tracker-render.js.
-// ---------------------------------------------------------------------------
+// Live GSI and FACEIT share one roster.
 const inlineTracker = window.TrackerRenderer.createTracker("inline-tracker-body-root");
-const INLINE_MOCK_PROFILES = window.TrackerRenderer.MOCK_PROFILES;
-
-/**
- * Calls the backend to resolve real player identifiers into profiles.
- *
- * IMPORTANT: a failure here is NEVER silently papered over with demo
- * data - that made a genuinely failed search look identical to a
- * successful one. Instead this returns a tagged result so the caller can
- * show a clear, distinct error state - see `tracker-render.js`
- * `renderErrorState()`.
- */
-async function inlineResolvePlayers(identifiers) {
-  try {
-    const res = await fetch(`${BACKEND_URL}/match/resolve-players`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ identifiers }),
-    });
-    if (!res.ok) {
-      let detail = `HTTP ${res.status}`;
-      try {
-        const body = await res.json();
-        if (body?.message) {
-          detail = Array.isArray(body.message) ? body.message.join(", ") : String(body.message);
-        }
-      } catch {
-        // Response body wasn't JSON - keep the plain HTTP status detail.
-      }
-      throw new Error(detail);
-    }
-    return { ok: true, profiles: await res.json() };
-  } catch (err) {
-    console.warn("inlineResolvePlayers failed:", err);
-    const isNetworkError = err instanceof TypeError;
-    const detail = isNetworkError
-      ? "Could not reach the backend. Is it running (npm run start:dev), and is the Control Panel's origin in CORS_ALLOWED_ORIGINS?"
-      : err.message || String(err);
-    return { ok: false, error: detail };
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Inline roster "Add one player at a time" queue - mirrors app.js's
-// overlay roster chips, see that file's comment block for the full
-// rationale (previously the field only accepted all names pasted at
-// once, comma-separated, in a single line).
-// ---------------------------------------------------------------------------
-const INLINE_MAX_ROSTER_SIZE = 10;
-let inlineRosterQueue = [];
-
-function renderInlineRosterChips() {
-  els.inlineRosterChips.innerHTML = inlineRosterQueue
-    .map(
-      (identifier, index) => `
-      <span class="roster-chip" data-chip-index="${index}">
-        ${identifier}
-        <button class="roster-chip-remove" data-remove-inline-chip-index="${index}" title="Remove">\u2715</button>
-      </span>`,
-    )
-    .join("");
-
-  els.inlineRosterChips.querySelectorAll("[data-remove-inline-chip-index]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const index = parseInt(btn.getAttribute("data-remove-inline-chip-index"), 10);
-      inlineRosterQueue.splice(index, 1);
-      renderInlineRosterChips();
-    });
-  });
-}
-
-function addToInlineRosterQueue() {
-  const raw = els.inlineRosterInput.value.trim();
-  if (!raw) return;
-
-  const newEntries = raw.split(",").map((s) => s.trim()).filter(Boolean);
-  for (const entry of newEntries) {
-    if (inlineRosterQueue.length >= INLINE_MAX_ROSTER_SIZE) break;
-    if (!inlineRosterQueue.some((existing) => existing.toLowerCase() === entry.toLowerCase())) {
-      inlineRosterQueue.push(entry);
-    }
-  }
-
-  els.inlineRosterInput.value = "";
-  renderInlineRosterChips();
-  els.inlineRosterInput.focus();
-}
-
-els.inlineAddRosterEntryBtn?.addEventListener("click", addToInlineRosterQueue);
-
-els.inlineRosterInput?.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault();
-    addToInlineRosterQueue();
-  }
-});
-
-async function runInlineRosterLookup() {
-  if (inlineRosterQueue.length === 0) {
-    // Explicit demo view (empty queue) - clearly labeled, never confused
-    // with a real (failed or successful) lookup.
-    inlineTracker.setProfiles(INLINE_MOCK_PROFILES, { isDemo: true });
-    inlineTracker.render();
-    return;
-  }
-
-  window.TrackerRenderer.renderLoadingState("inline-tracker-body-root", inlineRosterQueue.length);
-  const result = await inlineResolvePlayers(inlineRosterQueue);
-  if (result.ok) {
-    inlineTracker.setProfiles(result.profiles, { isDemo: false });
-    inlineTracker.render();
-  } else {
-    window.TrackerRenderer.renderErrorState("inline-tracker-body-root", result.error);
-  }
-}
-
-els.inlineResolveBtn?.addEventListener("click", runInlineRosterLookup);
-
-els.inlineClearBtn?.addEventListener("click", () => {
-  els.inlineRosterInput.value = "";
-  inlineRosterQueue = [];
-  renderInlineRosterChips();
-  inlineTracker.setProfiles([]);
-  inlineTracker.render();
-});
-
-els.inlineCompactToggleBtn?.addEventListener("click", () => {
-  const isCompact = inlineTracker.toggleCompact();
-  els.inlineCompactToggleBtn.textContent = isCompact ? "Full View" : "Compact View";
-  els.inlineCompactToggleBtn.classList.toggle("active", isCompact);
-  inlineTracker.render();
-});
 
 /**
  * Loads the live GSI roster into the inline tracker - shared by the
@@ -1050,6 +910,9 @@ async function loadLiveGsiRoster(options = {}) {
       return false;
     }
 
+    roomRevision++;
+    els.dodgeOrPlayLink.style.display = "none";
+    els.matchroomStatus.textContent = "";
     inlineTracker.setProfiles(data.profiles, { isDemo: false });
     inlineTracker.render();
     return true;
@@ -1080,23 +943,28 @@ els.inlineGsiLoadRosterBtn.addEventListener("click", () => loadLiveGsiRoster({ s
 // (official FACEIT Data API GET /matches/{match_id} - public match
 // lineup data, no scraping). See PlayersService.resolveMatchroom().
 // ---------------------------------------------------------------------------
-async function loadFromMatchroom() {
-  const input = els.matchroomInput.value.trim();
+let roomRevision = 0;
+async function loadFromMatchroom(automatic = null) {
+  const input = automatic?.matchId || els.matchroomInput.value.trim();
   if (!input) {
     els.matchroomStatus.textContent = "Paste a FACEIT matchroom link or match ID first.";
     els.matchroomStatus.classList.remove("saved");
     return;
   }
 
+  if (els.matchroomLoadBtn.disabled) return false;
+  const revision = ++roomRevision;
+  els.dodgeOrPlayLink.style.display = "none";
   els.matchroomLoadBtn.disabled = true;
   els.matchroomStatus.textContent = "";
-  window.TrackerRenderer.renderLoadingState("inline-tracker-body-root", 10);
+  if (!automatic) window.TrackerRenderer.renderLoadingState("inline-tracker-body-root", 10);
 
   try {
     const res = await fetch(`${BACKEND_URL}/match/resolve-matchroom`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url: input }),
+      signal: AbortSignal.timeout(45000),
     });
     if (!res.ok) {
       let detail = `HTTP ${res.status}`;
@@ -1119,12 +987,16 @@ async function loadFromMatchroom() {
     // 5v5 case. (Uneven team sizes - e.g. a forfeit/disconnect - are a
     // rare edge case not perfectly handled by this simple concatenation,
     // same documented limitation as elsewhere in this file.)
+    if (revision !== roomRevision) return false;
+    if (automatic && (window.CSTrackerAccountStatus?.faceit?.providerUserId !== automatic.playerId ||
+        result.matchId !== input || result.status !== 'ONGOING')) return false;
     const combined = [...result.teamA, ...result.teamB];
+    if (!combined.length) throw Error('Match roster unavailable.');
     inlineTracker.setProfiles(combined, { isDemo: false });
     inlineTracker.render();
 
     const label = result.competitionName ? ` (${result.competitionName})` : "";
-    els.matchroomStatus.textContent = `Loaded ${combined.length} players from match ${result.matchId}${label} \u2713`;
+    els.matchroomStatus.textContent = automatic ? "" : `Loaded ${combined.length} players from match ${result.matchId}${label} \u2713`;
     els.matchroomStatus.classList.add("saved");
 
     // Reveal the "Dodge or Play" quick-access badge now that a matchroom
@@ -1133,7 +1005,9 @@ async function loadFromMatchroom() {
     // for this same matchroom link).
     els.dodgeOrPlayLink.style.display = "flex";
     els.dodgeOrPlayLink.dataset.matchroomUrl = input;
+    return true;
   } catch (err) {
+    if (automatic || revision !== roomRevision) return false;
     console.warn("loadFromMatchroom failed:", err);
     window.TrackerRenderer.renderErrorState("inline-tracker-body-root", err?.message || String(err));
     els.matchroomStatus.textContent = "";
@@ -1142,7 +1016,7 @@ async function loadFromMatchroom() {
   }
 }
 
-els.matchroomLoadBtn.addEventListener("click", loadFromMatchroom);
+els.matchroomLoadBtn.addEventListener("click", () => loadFromMatchroom());
 els.matchroomInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
@@ -1619,10 +1493,6 @@ function activateTab(targetId) {
     loadTrackedPlayers();
   }
 }
-// Exposed explicitly so account.js's header avatar button can switch to
-// the "Account" tab (which deliberately has no nav-tab button of its
-// own - see launcher.html) without duplicating this tab/panel-toggling
-// logic in a second file.
 window.activateTab = activateTab;
 
 els.navTabs.forEach((btn) => {
@@ -1717,10 +1587,7 @@ function hideStartupLoadingOverlay() {
   setUiTheme(settings.uiTheme);
 
   inlineTracker.setCompact(Boolean(settings.defaultCompactView));
-  if (els.inlineCompactToggleBtn) {
-    els.inlineCompactToggleBtn.textContent = inlineTracker.isCompact() ? "Full View" : "Compact View";
-    els.inlineCompactToggleBtn.classList.toggle("active", inlineTracker.isCompact());
-  }
+
 
   els.quitOnCloseToggle.checked = Boolean(settings.quitOnClose);
 

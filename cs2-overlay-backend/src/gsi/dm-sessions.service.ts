@@ -1,12 +1,12 @@
 import { BadRequestException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { BasicSession } from './dm-basic';
+import { BasicSession, matchPlayer } from './dm-basic';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { LinkedAccountsService } from '../auth/linked-accounts.service';
 import { SettingsService } from '../settings/settings.service';
 import { SteamClient } from '../players/clients/steam.client';
 import { FaceitClient } from '../players/clients/faceit.client';
-import { DmProviders, DmServer, mapKey, validAddress } from './dm-providers';
+import { avatarKey, DmProviders, DmServer, mapKey, validAddress } from './dm-providers';
 import { GsiState } from './models/gsi-state.model';
 
 const timeout = 45_000; // The generated GSI file heartbeats every 30 seconds.
@@ -79,6 +79,7 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
     void this.providers.find(ip,owner).then(server=>{
       if (this.pending!==hint || owner!==this.owner()) return;
       hint.server=server;
+      if(server?.provider==='CYBERSHOKE')this.nextBasic=0;
       if (this.active) this.matchHint(this.active);
     }).catch(()=>{});
     return {armed:true};
@@ -112,7 +113,7 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
       return;
     }
     const key=this.settings.getSteamApiKey();
-    if (!key && this.basic?.source!=='confirmed') { this.signal='no-key'; return; }
+    if (!key && !this.basic && this.pending?.server?.provider!=='CYBERSHOKE') { this.signal='no-key'; return; }
     this.polling=true;
     const version=this.generation;
     const valid=()=>version===this.generation && owner===this.owner();
@@ -123,12 +124,47 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
       const verified=profile?.steamid===owner;
       const inGame=verified && String(profile.gameid)==='730';
       const ip=inGame && validAddress(profile.gameserverip)?profile.gameserverip:undefined;
+      const linked=this.accounts.getPublicView('steam');
+      const identity={id:owner,name:verified?profile.personaname??linked?.displayName:linked?.displayName,
+        avatar:avatarKey(verified?profile.avatarfull??linked?.avatarUrl:linked?.avatarUrl)};
       if (verified && ip!==this.stoppedIp) this.stoppedIp=undefined;
       if (ip && ip===this.stoppedIp) { this.signal='stopped'; return; }
       if (ip && this.basic && ip!==this.basic.server.ip) {
         this.finishBasic('Server changed'); this.nextBasic=0; return;
       }
       const manual=this.basic?.source==='confirmed';
+      // When Steam hides the address, only inspect the server the user chose.
+      const hint=this.pending;
+      const target=this.basic?.server??hint?.server;
+      if (!ip && !manual && target?.provider==='CYBERSHOKE' && (!verified || inGame)) {
+        const fresh=await this.providers.find(target.ip,owner);
+        if(!valid() || hint!==this.pending)return;
+        if(fresh && fresh.map!==target.map){
+          if(this.basic)this.finishBasic('Map changed');
+          else if(hint)hint.server=fresh;
+          return;
+        }
+        const rows=await this.providers.scoreboard(target).catch(()=>null);
+        if(!valid() || hint!==this.pending || !rows)return;
+        const match=matchPlayer(rows,identity);
+        if(!match){
+          if(this.basic){
+            if(Date.now()-this.basic.last>=30000)this.finishBasic('Left scoreboard');
+          }
+          return;
+        }
+        if(!this.basic){
+          if(!hint || Date.now()-hint.at>150000 || match.seconds>(Date.now()-hint.at)/1000+25)return;
+          this.basic=new BasicSession(owner,target,'roster');
+          this.pending=undefined;
+        }
+        const b=this.basic;
+        b.source='roster';
+        b.observe(fresh??{...target,level:null});
+        b.updateBoard(rows,identity);
+        this.saveBasic(b);
+        return;
+      }
       if (!ip && !manual) {
         this.signal=!verified?'unavailable':inGame?'hidden':'idle';
         if (verified && this.basic) this.finishBasic(inGame?'Server no longer visible':'Disconnected');
@@ -151,7 +187,7 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
       if (server.provider==='CYBERSHOKE') {
         const rows=await this.providers.scoreboard(server).catch(()=>null);
         if (!valid() || this.basic!==b || !rows) return;
-        b.updateBoard(rows);
+        b.updateBoard(rows,identity);
         this.saveBasic(b);
       }
     } finally { this.polling=false; }
@@ -432,7 +468,7 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
       .all(owner,active?.id || '') as {snapshot:string}[];
     const status=active?'tracking':this.pending?'joining':Date.now()-this.received>timeout?'waiting':this.status;
     const hint=this.pending;
-    return {status, steamKey:!!this.settings.getSteamApiKey(),active,signal:this.signal,club:this.providers.club(owner),
+    return {status, steamId:owner, steamKey:!!this.settings.getSteamApiKey(),active,signal:this.signal,club:this.providers.club(owner),
       choices:this.basic?.choices(), pending:hint?.server && !this.active && !this.basic ?
         {id:hint.id,map:hint.server.map,provider:hint.server.provider}:undefined,
       history:rows.map(r=>JSON.parse(r.snapshot))};
