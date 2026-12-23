@@ -677,12 +677,16 @@ dependencies = [
 
 [[package]]
 name = "cs2-overlay-frontend"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "awpy",
+ "awpy-proto",
+ "base64 0.22.1",
+ "prost",
  "reqwest",
  "serde",
  "serde_json",
+ "snap",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

@@ -10,6 +10,8 @@ use std::sync::{
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+#[path = "demo_voice.rs"]
+mod voice;
 #[path = "demo_coach.rs"]
 pub mod coach;
 #[path = "demo_library.rs"]
@@ -56,6 +58,8 @@ pub struct RoundSummary {
     #[serde(default)]
     t_player_ids: Vec<String>,
     number: i32,
+    #[serde(default)]
+    live_tick: Option<i32>,
     start_tick: i32,
     end_tick: i32,
     winner_side: String,
@@ -75,6 +79,8 @@ struct RoundMvp {
 #[serde(rename_all = "camelCase")]
 pub struct RoundReplay {
     summary: RoundSummary,
+    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    voice: Vec<voice::Clip>,
     frames: Vec<ReplayFrame>,
     events: Vec<ReplayEvent>,
     grenades: Vec<GrenadeTrack>,
@@ -133,6 +139,8 @@ struct ReplayPlayer {
     x: f32,
     y: f32,
     z: f32,
+    #[serde(default)]
+    pitch: Option<f32>,
     yaw: f32,
     health: i32,
     money: i32,
@@ -581,6 +589,7 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
                     ct_player_ids: Vec::new(),
                     t_player_ids: Vec::new(),
                     number: round.round_num,
+                    live_tick: round.freeze_end_tick,
                     start_tick: start,
                     end_tick: round.end_tick.max(start),
                     winner_side: round.winner_side,
@@ -588,6 +597,7 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
                     is_knife_round: round.is_knife_round,
                     kills: 0,
                 },
+                voice: Vec::new(),
                 frames: Vec::new(),
                 events: Vec::new(),
                 grenades: Vec::new(),
@@ -783,6 +793,7 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
             x,
             y,
             z,
+            pitch: player.pitch.is_finite().then_some(player.pitch),
             yaw: player.yaw,
             health: player.health,
             money: player.money,
@@ -817,6 +828,8 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
         }
         round.events.sort_by_key(|event| event.tick);
     }
+    progress("Reading recorded voice…");
+    let _ = voice::extract(path, &mut rounds);
     progress("Calculating match statistics…");
     let player_stats = parser.player_stats(true)
         .map_err(|e| format!("Could not calculate match statistics: {e}"))?
@@ -949,6 +962,28 @@ pub async fn open_player_hq_demo(app: AppHandle, id: String, round: Option<i32>)
         create_demo_studio(&app, &url)?;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn studio_index(state: State<'_, DemoAnalyzerState>) -> Result<serde_json::Value, String> {
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let demo = guard.as_ref().ok_or("Import a demo first.")?;
+    let mut names = BTreeMap::new();
+    let mut kills = Vec::new();
+    // Compact vertical samples for the tactical mesh. Keep distinct floors.
+    let mut terrain = std::collections::BTreeSet::new();
+    for r in &demo.rounds {
+        for p in r.frames.iter().flat_map(|f| &f.players) {
+            if p.health > 0 && terrain.len() < 50000 {
+                terrain.insert(((p.x / 48.).round() as i32, (p.y / 48.).round() as i32, (p.z / 12.).round() as i32));
+            }
+            if p.name != "Unknown" { names.insert(&p.id, &p.name); }
+        }
+        for e in r.events.iter().filter(|e| e.kind == "kill") {
+            kills.push(serde_json::json!({"number":r.summary.number,"event":e}));
+        }
+    }
+    Ok(serde_json::json!({"id":demo.summary.library_id,"names":names,"kills":kills,"terrain":terrain}))
 }
 
 #[tauri::command]

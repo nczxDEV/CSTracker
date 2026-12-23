@@ -41,7 +41,8 @@ fn fingerprint(path: &Path) -> Result<String, String> {
         .hash(&mut hash);
     meta.len().hash(&mut hash);
     meta.modified().ok().hash(&mut hash);
-    VERSION.hash(&mut hash);
+    // Import revision (voice + camera pitch). Older entries stay readable.
+    3u32.hash(&mut hash);
     Ok(format!("{:x}", hash.finish()))
 }
 fn entries(root: &Path) -> Result<Vec<LibraryEntry>, String> {
@@ -141,6 +142,18 @@ pub async fn list_past_demos(app: AppHandle) -> Result<Vec<LibraryEntry>, String
     tauri::async_runtime::spawn_blocking(move || entries(&root(&app)?))
         .await
         .map_err(|_| "Library worker failed.".to_string())?
+}
+
+// Read a reference without replacing the active replay or returning its audio.
+#[tauri::command]
+pub async fn studio_reference(app: AppHandle, id: String, number: i32, map: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let demo = load(&root(&app)?, &id)?;
+        if demo.summary.map_name != map { return Err("Choose a demo on this map.".into()); }
+        let round = demo.rounds.into_iter().find(|r| r.summary.number == number)
+            .ok_or("Round unavailable.")?;
+        Ok(serde_json::json!({"rate":demo.summary.tick_rate,"summary":round.summary,"frames":round.frames}))
+    }).await.map_err(|_| "Reference worker failed.".to_string())?
 }
 
 // Read one cached replay on demand, without replacing the viewer's active demo.

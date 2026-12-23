@@ -1,6 +1,6 @@
 [package]
 name = "cs2-overlay-frontend"
-version = "0.5.0"
+version = "0.6.0"
 description = "CS Tracker desktop client - Control Panel with an inline CS2 stats tracker"
 edition = "2021"
 
@@ -46,6 +46,10 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 awpy = "3.1.1"
+awpy-proto = "0.1.11076591"
+prost = "0.14"
+snap = "1"
+base64 = "0.22"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 
 # NOTE: this project intentionally has NO [lib] section. The original
