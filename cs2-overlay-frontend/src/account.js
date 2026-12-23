@@ -189,6 +189,7 @@
       if (pendingProvider !== provider) return;
       const linked = provider === "faceit" ? status?.faceit : status?.steam;
       if (linked) {
+        if(provider==='steam') window.dispatchEvent(new CustomEvent('cstracker-steam-linked'));
         pendingProvider = null; cancelButton.hidden = true;
         clearInterval(pollTimer);
         pollTimer = null;
