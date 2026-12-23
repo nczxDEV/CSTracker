@@ -400,13 +400,7 @@ export class PlayersService {
     return await this.faceitClient.getPlayerByNickname(identifier);
   }
 
-  /**
-   * "FACEIT Match History" feature (Player Summary tab) - GSI-FREE list
-   * of the identifier's recent FACEIT matches (map/per-player stats are
-   * intentionally NOT included here - see faceit-match-history.util.ts
-   * doc comment for why; only fetched lazily for a single match by
-   * `getFaceitMatchSummary()` below, once the user clicks into it).
-   */
+  /** Player Summary keeps its short list. HQ can use the full single stats page. */
   async getFaceitMatchHistory(rawInput: string): Promise<FaceitMatchHistoryItem[]> {
     const faceitPlayer = await this.resolveFaceitPlayerOnly(rawInput);
     if (!faceitPlayer?.player_id) {
@@ -417,14 +411,31 @@ export class PlayersService {
       });
     }
 
-    const history = await this.faceitClient.getPlayerHistory(
-      faceitPlayer.player_id,
-      FACEIT_MATCH_HISTORY_LIST_LIMIT,
-    );
-    const list = buildMatchHistoryList(history, faceitPlayer.player_id);
+    return this.historyPage(faceitPlayer.player_id, FACEIT_MATCH_HISTORY_LIST_LIMIT);
+  }
+
+  async getPlayerHQ(identifier: string) {
+    const player = await this.resolveFaceitPlayerOnly(identifier);
+    if (!player?.player_id || player.player_id !== identifier) {
+      throw new NotFoundException('The linked FACEIT profile could not be verified.');
+    }
+    const game = player.games?.cs2;
+    const matches = await this.historyPage(identifier, 100);
+    return {
+      playerId: identifier, matches, fetchedAt: new Date().toISOString(),
+      elo: Number.isInteger(game?.faceit_elo) && game.faceit_elo > 0 ? game.faceit_elo as number : null,
+      level: Number.isInteger(game?.skill_level) ? game.skill_level as number : null,
+    };
+  }
+
+  private async historyPage(playerId: string, limit: number): Promise<FaceitMatchHistoryItem[]> {
+    const [history, stats] = await Promise.all([
+      this.faceitClient.getPlayerHistory(playerId, limit),
+      this.faceitClient.getRecentMatchStats(playerId),
+    ]);
     if (!Array.isArray(history?.items)) throw new ServiceUnavailableException('FACEIT history is unavailable. Keep the previous cached snapshot.');
-    const stats = await this.faceitClient.getRecentMatchStats(faceitPlayer.player_id);
-    const byId = new Map((stats?.items ?? []).map((item: any) => [item.stats?.['Match Id'], item.stats]));
+    const list = buildMatchHistoryList(history, playerId);
+    const byId = new Map((Array.isArray(stats?.items) ? stats.items : []).map((item: any) => [item?.stats?.['Match Id'], item?.stats]));
     return list.map(item => {
       const values: any = byId.get(item.matchId);
       const raw = values?.['FACEIT Rating'] ?? values?.['Faceit Rating'] ?? values?.['Rating'];
@@ -432,6 +443,10 @@ export class PlayersService {
       const stat = (key: string) => values?.[key] == null || values[key] === '' || !Number.isFinite(Number(values[key])) ? null : Number(values[key]);
       return { ...item, faceitRating: rating !== null && Number.isFinite(rating) ? rating : null,
         map: typeof values?.['Map'] === 'string' ? values['Map'] : null,
+        firstKills: stat('First Kills') ?? stat('Entry Kills'), firstDeaths: stat('First Deaths') ?? stat('Entry Deaths'),
+        trades: stat('Trade Kills'), traded: stat('Traded Deaths'),
+        utility: stat('Utility Damage'), flashes: stat('Enemies Flashed'), flashAssists: stat('Flash Assists'),
+        oneVsOne: stat('1v1Wins'), oneVsTwo: stat('1v2Wins'), headshots: stat('Headshots'),
         kills: stat('Kills'), deaths: stat('Deaths'), assists: stat('Assists'), adr: stat('ADR'), roundsPlayed: stat('Rounds'), source: 'faceit-api' as const, fetchedAt: new Date().toISOString() };
     });
   }

@@ -286,6 +286,7 @@
       void poll();
     }
   };
+  if (window.__dmSessionsAtLaunch) show(true);
   document.addEventListener('visibilitychange', poll);
   setInterval(poll, 8000);
   void poll();

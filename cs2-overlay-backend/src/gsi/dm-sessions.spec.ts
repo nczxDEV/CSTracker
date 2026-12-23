@@ -62,7 +62,7 @@ describe('DM practice sessions',()=>{
     owner=null;expect(service.join(ip).armed).toBe(false);owner=id;
     service.join(ip);await settle();packet();packet(5,2,null);
     expect(create().history().history[0]).toMatchObject({reason:'Tracker stopped',headshots:null});
-    owner=other;expect(service.history().history).toEqual([]);
+    owner=other;expect(service.history()).toMatchObject({steamId:other,history:[]});
     owner=null;expect(service.history().status).toBe('unlinked');
     owner=id;expect(service.history().history[0].reason).toBe('Account changed');
   });

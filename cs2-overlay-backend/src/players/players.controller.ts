@@ -92,12 +92,8 @@ export class PlayersController {
 
   /**
    * GET /players/:identifier/elo-forecast
-   * "ELO Forecast" card (Player Summary tab) - records a new ELO
-   * snapshot for this identifier (if it changed since the last check,
-   * see EloHistoryService.record()) and returns the full trend/forecast:
-   * current ELO, next-level target, a simple linear-regression estimate
-   * of ELO gained per match, and an estimated number of matches until
-   * the next FACEIT level is reached.
+   * Player Summary keeps its historical lookup key. Only newly verified
+   * observations are also shared with Player HQ under a stable profile ID.
    */
   @Get('players/:identifier/elo-forecast')
   async eloForecast(@Param('identifier') identifier: string) {
@@ -105,6 +101,9 @@ export class PlayersController {
     const elo = profile.faceit?.elo ?? null;
     if (elo !== null) {
       this.eloHistory.record(identifier, elo);
+      if (profile.faceit?.playerId && profile.faceit.playerId !== identifier) {
+        this.eloHistory.record(profile.faceit.playerId, elo, profile.lastUpdated);
+      }
     }
     return this.eloHistory.buildForecast(identifier, elo);
   }
@@ -148,6 +147,14 @@ export class PlayersController {
   @Get('players/:identifier/faceit-match-history')
   async faceitMatchHistory(@Param('identifier') identifier: string) {
     return this.playersService.getFaceitMatchHistory(identifier);
+  }
+
+  /** One identity check, one roster page and one stats page. No per-match ELO guesses. */
+  @Get('players/:identifier/player-hq')
+  async playerHQ(@Param('identifier') identifier: string) {
+    const result = await this.playersService.getPlayerHQ(identifier);
+    if (result.elo !== null) this.eloHistory.record(result.playerId, result.elo);
+    return { ...result, history: this.eloHistory.history(result.playerId) };
   }
 
   /**

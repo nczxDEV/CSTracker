@@ -432,7 +432,7 @@ export class DmSessions implements OnModuleInit, OnModuleDestroy {
       .all(owner,active?.id || '') as {snapshot:string}[];
     const status=active?'tracking':this.pending?'joining':Date.now()-this.received>timeout?'waiting':this.status;
     const hint=this.pending;
-    return {status, steamKey:!!this.settings.getSteamApiKey(),active,signal:this.signal,club:this.providers.club(owner),
+    return {status, steamId:owner, steamKey:!!this.settings.getSteamApiKey(),active,signal:this.signal,club:this.providers.club(owner),
       choices:this.basic?.choices(), pending:hint?.server && !this.active && !this.basic ?
         {id:hint.id,map:hint.server.map,provider:hint.server.provider}:undefined,
       history:rows.map(r=>JSON.parse(r.snapshot))};

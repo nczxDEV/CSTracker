@@ -77,7 +77,7 @@ export function buildMatchHistoryList(history: any, playerId: string): FaceitMat
     let playerFactionKey: string | null = null;
     for (const factionKey of Object.keys(teams)) {
       const players = teams[factionKey]?.players ?? [];
-      if (players.some((p: any) => p?.player_id === playerId)) {
+      if (Array.isArray(players) && players.some((p: any) => p?.player_id === playerId)) {
         playerFactionKey = factionKey;
         break;
       }
@@ -87,7 +87,8 @@ export function buildMatchHistoryList(history: any, playerId: string): FaceitMat
       : null;
 
     const result: 'W' | 'L' | null =
-      playerFactionKey && winnerFaction ? (playerFactionKey === winnerFaction ? 'W' : 'L') : null;
+      playerFactionKey && winnerFaction === playerFactionKey ? 'W' :
+      opponentFactionKey && winnerFaction === opponentFactionKey ? 'L' : null;
 
     const score = item?.results?.score ?? {};
     const teamScore = playerFactionKey ? toNumberOrNull(score[playerFactionKey]) : null;
@@ -96,6 +97,12 @@ export function buildMatchHistoryList(history: any, playerId: string): FaceitMat
 
     const startedAtRaw = typeof item?.started_at === 'number' ? item.started_at : null;
     const finishedAtRaw = typeof item?.finished_at === 'number' ? item.finished_at : null;
+    const teammates: any[] = playerFactionKey ? teams[playerFactionKey].players.filter((p: any) =>
+      p && p.player_id !== playerId && typeof p.nickname === 'string' && p.nickname.trim()) : [];
+    const profiles = new Map<string, string>();
+    for (const p of teammates) {
+      if (typeof p.player_id === 'string' && p.player_id.trim()) profiles.set(p.player_id, p.nickname);
+    }
 
     list.push({
       matchId,
@@ -106,7 +113,8 @@ export function buildMatchHistoryList(history: any, playerId: string): FaceitMat
       teamScore,
       opponentScore,
       opponentTeamName,
-      teammates: playerFactionKey ? (teams[playerFactionKey]?.players ?? []).filter((p: any) => p.player_id !== playerId).map((p: any) => p.nickname).filter(Boolean) : [],
+      teammates: teammates.map(p => p.nickname),
+      teammateProfiles: Array.from(profiles, ([id, name]) => ({ id, name })),
     });
   }
   return list;

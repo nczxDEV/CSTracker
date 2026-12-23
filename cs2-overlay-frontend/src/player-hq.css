@@ -1,5 +1,5 @@
 /* Opt out of the launcher's wide-screen masonry: HQ is one scrollable page. */
-#tab-player-hq.active{display:block;column-count:1;column-width:auto;flex:0 0 auto;overflow:visible}
+#tab-player-hq.active{display:block;columns:auto;flex:0 0 auto;overflow:visible}
 #player-hq{font:500 15px/1.5 Inter,'Segoe UI',sans-serif;color:#e9edf5;width:100%;box-sizing:border-box;max-width:1240px;margin:auto;padding:12px 0 36px;min-width:0}
 #player-hq .hq-hero{display:flex;justify-content:space-between;align-items:center;padding:4px 0 12px;margin-bottom:6px;gap:16px}
 #player-hq h1{font-size:34px;margin:6px 0}#player-hq h2{font-size:16px;margin:0;color:#dae3f5}#player-hq h3{font-size:14px}

@@ -22,7 +22,8 @@
   if (!root) return;
 
   function renderEmpty(message) {
-    root.innerHTML = `<div class="ps-card"><h2>FACEIT Match History <span class="badge-optional">GSI-free</span></h2><div class="na">${message}</div></div>`;
+    document.getElementById('ps-impact').textContent = message;
+    root.innerHTML = `<div class="ps-card"><h2>FACEIT Match History</h2><div class="na">${escapeHtml(message)}</div></div>`;
   }
 
   function renderLoading() {
@@ -59,10 +60,11 @@
       return;
     }
 
+    window.PlayerInsights.render(matches);
     const rows = matches
       .map((m) => {
         const resultCls = m.result === "W" ? "win" : m.result === "L" ? "loss" : "na";
-        const resultLabel = m.result || "?";
+        const resultLabel = m.result || "—";
         const scoreLabel =
           m.teamScore !== null && m.opponentScore !== null ? `${m.teamScore}:${m.opponentScore}` : "N/A";
         const opponentLabel = m.opponentTeamName || "Unknown opponent";
@@ -72,20 +74,21 @@
           <div class="fmh-row" data-match-id="${escapeAttr(m.matchId)}" data-identifier="${escapeAttr(identifier)}" tabindex="0" role="button">
             <span class="recent-badge ${resultCls}">${resultLabel}</span>
             <div class="fmh-row-main">
-              <div class="fmh-row-title">vs ${escapeHtml(opponentLabel)}</div>
+              <div class="fmh-row-title">${m.map ? escapeHtml(m.map.replace(/^de_/, "")) + " · " : ""}vs ${escapeHtml(opponentLabel)}</div>
               <div class="fmh-row-sub">${escapeHtml(competitionLabel)} &middot; ${whenLabel}</div>
             </div>
-            <div class="fmh-row-score"><div>${scoreLabel}</div><small title="Rating supplied by FACEIT; unavailable values are never estimated">Rating ${Number.isFinite(m.faceitRating) ? m.faceitRating.toFixed(2) : '—'}</small></div>
+            <div class="fmh-kda">${[m.kills,m.deaths,m.assists].map(n=>Number.isFinite(n)?n:'—').join(' / ')}<small>K / D / A</small></div>
+            <div class="fmh-adr">${Number.isFinite(m.adr)?m.adr.toFixed(1):'—'}<small>ADR</small></div>
+            <div class="fmh-row-score"><div>${scoreLabel}</div>${Number.isFinite(m.faceitRating) ? '<small>FACEIT ' + m.faceitRating.toFixed(2) + '</small>' : ''}</div>
           </div>`;
       })
       .join("");
 
     const ratings = matches.map(m=>m.faceitRating).filter(Number.isFinite);
     root.innerHTML = `
-      <div class="ps-card"><h2>FACEIT Rating <span class="badge-optional">Recent matches</span></h2><div style="font-size:28px;color:#ffb76b;font-weight:700">${ratings.length ? (ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(2) : 'N/A'}</div><p class="hint">${ratings.length ? `Average of ${ratings.length} API-provided ratings.` : 'FACEIT did not provide ratings for these matches.'}</p></div>
       <div class="ps-card">
-        <h2>FACEIT Match History <span class="badge-optional">Last ${matches.length} &middot; GSI-free</span></h2>
-        <p class="hint" style="margin-top:0;">Click a match to see the full breakdown (both rosters, K/D/A, ADR/HS%, MVP) in a separate window.</p>
+        <h2>FACEIT Match History <span class="badge-optional">Last ${matches.length}</span></h2>
+        ${ratings.length ? '<p class="hint">Avg. FACEIT rating ' + (ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(2) + ' · ' + ratings.length + ' rated matches</p>' : ''}
         <div class="fmh-list">${rows}</div>
       </div>`;
 
@@ -126,14 +129,17 @@
     return escapeHtml(value).replace(/"/g, "&quot;");
   }
 
+  let requestId=0;
   async function load(identifier) {
+    const id=++requestId;
     renderLoading();
     try {
       const res = await fetch(`${FMH_BACKEND_URL}/players/${encodeURIComponent(identifier)}/faceit-match-history`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const matches = await res.json();
-      render(matches, identifier);
+      if (id === requestId) render(matches, identifier);
     } catch (err) {
+      if (id !== requestId) return;
       console.warn("FaceitMatchHistory load failed:", err);
       renderEmpty(`Couldn't load match history for "${identifier}" - make sure the backend is running.`);
     }

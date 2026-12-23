@@ -114,7 +114,7 @@
 .launcher-compact #launcher .launcher-tab-panel.active { gap: 9px; }
 .launcher-compact #launcher .launcher-section { padding: 12px; }
 .launcher-compact #player-hq { padding-top: 0; font-size: 13px; }
-.launcher-compact #player-hq h1 { font-size: 20px; margin: 0; }
+.launcher-compact #player-hq .hq-identity-name h1 { font-size: 10px; margin: 0 8px 0 0; }
 .launcher-compact #player-hq .hq-hero { padding: 0 0 4px; }
 .launcher-compact #player-hq .hq-identity { padding: 12px; gap: 10px; margin-bottom: 9px; }
 .launcher-compact #player-hq .hq-identity .hq-avatar { width: 54px; height: 54px; }

@@ -342,8 +342,11 @@ pub async fn dm_join(app: AppHandle, ip: String, min_free: u8, club:Option<bool>
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub async fn open_deathmatch(app: AppHandle) -> Result<(), String> {
+pub async fn open_deathmatch(app: AppHandle, sessions: Option<bool>) -> Result<(), String> {
+    let sessions = sessions.unwrap_or(false);
     if let Some(w) = app.get_webview_window("deathmatch") {
+        let view = if sessions { "dm-history" } else { "dm-browse" };
+        w.eval(format!("document.getElementById('{view}')?.click()")).map_err(|e| e.to_string())?;
         if !w.is_visible().map_err(|e| e.to_string())? {
             return Ok(());
         }
@@ -354,6 +357,7 @@ pub async fn open_deathmatch(app: AppHandle) -> Result<(), String> {
         "deathmatch",
         tauri::WebviewUrl::App("deathmatch.html".into()),
     )
+    .initialization_script(format!("window.__dmSessionsAtLaunch = {sessions}"))
     .title("CS Tracker · Deathmatch Finder")
     .inner_size(1280.0, 850.0)
     .background_color(tauri::webview::Color(13, 13, 17, 255))

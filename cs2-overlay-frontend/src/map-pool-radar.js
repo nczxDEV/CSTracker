@@ -285,7 +285,9 @@
     renderRows(mapPool);
   }
 
+  let requestId=0;
   async function load(identifier) {
+    const id=++requestId;
     const nickname = (identifier || "").trim();
     if (!nickname) {
       renderEmpty("Check your stats above to see the Map Pool Radar.");
@@ -296,8 +298,9 @@
       const res = await fetch(`${MP_BACKEND_URL}/players/${encodeURIComponent(nickname)}/map-pool`);
       if (!res.ok) throw new Error(`Server responded with ${res.status}`);
       const mapPool = await res.json();
-      renderMapPool(mapPool, nickname);
+      if (id === requestId) renderMapPool(mapPool, nickname);
     } catch (err) {
+      if (id !== requestId) return;
       root.innerHTML = `
         <div class="lookup-error-state">
           <div class="lookup-error-title">\u26A0 Map pool lookup failed</div>

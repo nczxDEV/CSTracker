@@ -25,7 +25,8 @@
   <link rel="stylesheet" href="onboarding.css" />
   <link rel="stylesheet" href="intro.css" />
   <link rel="stylesheet" href="demo-analyzer.css" />
-  <link rel="stylesheet" href="player-hq.css" />
+  <link rel='stylesheet' href='player-hq.css' />
+  <link rel="stylesheet" href="hq-dashboard.css" />
   <link rel="stylesheet" href="launcher-navigation.css" />
   <link rel="stylesheet" href="launcher-extras.css" />
   <link rel="stylesheet" href="appearance.css" />
@@ -750,32 +751,34 @@
     <div class="launcher-tab-panel" id="tab-player-summary" data-tab="tab-player-summary">
 
     <section class="launcher-section" id="ps-lookup-section">
-      <h2>Player Summary <span class="badge-optional">FACEIT</span></h2>
-      <p class="hint">
-        Enter your FACEIT nickname to pull a full stat summary card - rank,
-        lifetime stats, per-map breakdown, CS Rating, Leetify and more, all
-        sourced from the official FACEIT/Steam APIs (the same key
-        configured in the <b>Setup &amp; GSI</b> tab). This only ever reads
-        <b>public</b> profile data - nothing is written to your account.
-      </p>
+      <h2>Player Summary <span class="badge-optional">FACEIT + Steam</span></h2>
       <div class="control-row">
-        <input id="ps-nickname-input" type="text" placeholder="Your FACEIT nickname, e.g. xadez" />
+        <input id="ps-nickname-input" type="text" placeholder="FACEIT name, Steam ID or profile URL" />
         <button id="ps-lookup-btn" class="primary-btn" style="flex:0 0 auto;">View Stats</button>
       </div>
       <div class="note-status" id="ps-status"></div>
     </section>
 
     <div id="ps-result-root">
-      <div class="empty-state ps-empty-state">Enter your FACEIT nickname above and click <b>View Stats</b> to see your summary.</div>
+      <div class="empty-state ps-empty-state">Search by FACEIT name, Steam ID, Steam profile or FACEIT profile link.</div>
     </div>
 
-    <div id="ef-root"></div>
-
-    <div id="mp-root"></div>
-
-    <div id="rf-root"></div>
-
-    <div id="fmh-root"></div>
+    <div id="ps-details" hidden>
+      <div class="ps-switch" role="group" aria-label="Player statistics">
+        <button data-section="overview" aria-pressed="true">Overview</button>
+        <button data-section="matches" aria-pressed="false">Matches</button>
+        <button data-section="impact" aria-pressed="false">Impact</button>
+        <button data-section="maps" aria-pressed="false">Maps</button>
+        <button data-section="elo" aria-pressed="false">Elo history</button>
+        <button data-section="profile" aria-pressed="false">Profile</button>
+      </div>
+      <div data-view="overview"><div id="ps-lifetime"></div><div id="rf-root"></div><div id="ps-ratings"></div></div>
+      <div data-view="matches" id="fmh-root" hidden></div>
+      <div data-view="impact" id="ps-impact" class="ps-card" hidden></div>
+      <div data-view="maps" hidden><div id="ps-maps"></div><div id="mp-root"></div></div>
+      <div data-view="elo" id="ef-root" hidden></div>
+      <div data-view="profile" id="ps-profile" hidden></div>
+    </div>
 
     <section class="launcher-section" id="match-history-section" data-gsi-stats hidden>
       <h2>
@@ -967,6 +970,7 @@
   <script src="faceit-match-history.js"></script>
   <script src="time-performance.js"></script>
   <script src="dodge-or-play.js"></script>
+  <script src="player-insights.js"></script>
   <script src="player-summary.js"></script>
   <script src="onboarding.js"></script>
   <script src="gsi-visibility.js"></script>
@@ -979,6 +983,8 @@
   <script src="demo-review.js"></script>
   <script src="match-ratings.js"></script>
   <script src="player-hq-model.js"></script>
+  <script src="hq-progress.js"></script>
+  <script src="hq-dashboard.js"></script>
   <script src="player-hq.js"></script>
   <script src="leetify-panel.js"></script>
   <script src="deathmatch-launcher.js"></script>
