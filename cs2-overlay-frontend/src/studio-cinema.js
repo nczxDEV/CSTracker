@@ -81,7 +81,7 @@ function StudioCinema({draw,mapPoint,onFloor,jump,pause}){
           });
         }
       }
-      note((mode==='director'?'Auto-follow kills and C4':mode==='orbit'?'Drag to orbit · Shift + drag to pan · Scroll to zoom · Select a player to follow':'Synced cameras')+' · Radar reconstruction · Approximate cover'+(mode==='pov'&&round.frames[0]?.players[0]?.pitch==null?' · No pitch in this cache':''));
+      note((mode==='director'?'Auto-follow kills and C4':mode==='orbit'?'Drag to orbit · Shift + drag to pan · Scroll to zoom · Select a player to follow':'Synced cameras')+' · Radar reconstruction · Approximate cover'+(round.flashes==null?' / Re-import for flash timers':'')+(mode==='pov'&&round.frames[0]?.players[0]?.pitch==null?' · No pitch in this cache':''));
     }
     if(mode==='heat'||mode==='matrix'){
       if(!index){note(issue||'Reading all rounds…');return;}

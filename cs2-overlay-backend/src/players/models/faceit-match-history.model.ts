@@ -9,6 +9,18 @@
  */
 
 export interface FaceitMatchHistoryItem {
+  damage?: number | null;
+  mvps?: number | null;
+  doubles?: number | null;
+  triples?: number | null;
+  quads?: number | null;
+  aces?: number | null;
+  flashCount?: number | null;
+  utilityCount?: number | null;
+  entryCount?: number | null;
+  entryWins?: number | null;
+  attempts1?: number | null;
+  attempts2?: number | null;
   firstKills?: number | null;
   firstDeaths?: number | null;
   trades?: number | null;

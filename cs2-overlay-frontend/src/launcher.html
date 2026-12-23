@@ -23,7 +23,6 @@
   <link rel="stylesheet" href="dodge-or-play.css" />
   <link rel="stylesheet" href="theme-glass.css" />
   <link rel="stylesheet" href="onboarding.css" />
-  <link rel="stylesheet" href="demo-analyzer.css" />
   <link rel="stylesheet" href="player-hq.css" />
   <link rel="stylesheet" href="hq-dashboard.css" />
   <link rel="stylesheet" href="launcher-navigation.css" />
@@ -84,7 +83,7 @@
           <div class="command-menu-group" role="group" aria-labelledby="menu-group-analysis">
             <div class="command-menu-label" id="menu-group-analysis">Analysis</div>
             <button type="button" class="nav-tab" data-tab-target="tab-player-summary"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3.2-6 7-6s7 2 7 6"/></svg><span class="nav-label">Player Summary</span></button>
-            <button type="button" class="nav-tab" data-tab-target="tab-demo-analyzer"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span class="nav-label">Demo Studio</span></button>
+            <button type="button" class="dm-nav-button" id="open-demo-studio"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span class="nav-label">Demo Studio</span></button>
             <button type="button" class="dm-nav-button" id="open-deathmatch"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span class="nav-label">Deathmatch Finder</span></button>
             <button type="button" id="open-dm-sessions"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M10 2h4M12 14l3-4M18 7l2-2"/></svg><span class="nav-label">DM Sessions</span></button>
             <button type="button" class="nav-tab" data-tab-target="tab-time-performance"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-label">Time Performance</span></button>
@@ -419,7 +418,7 @@
 
     <section class="launcher-section" id="ui-theme-section">
       <h2>Interface</h2>
-      <p class="hint">Changes apply live across all CS Tracker windows.</p>
+
       <div class="mp-toggle-row" id="ui-theme-toggle" style="margin-top:0;">
         <button type="button" class="mp-toggle" data-ui-theme="hud">Tactical HUD</button>
         <button type="button" class="mp-toggle" data-ui-theme="glass">Tactical Glass</button>
@@ -560,8 +559,7 @@
       <h2>Stat Columns &amp; Display <span class="badge-optional">New</span></h2>
       <p class="hint">
         Choose which stat columns show on the tracker table - useful for
-        keeping the view uncluttered. Changes apply live, no restart
-        needed.
+        keeping the view uncluttered.
       </p>
       <div class="column-picker" id="column-picker">
         <label class="column-chip"><input type="checkbox" value="rank" /> Rank / ELO</label>
@@ -624,14 +622,6 @@
     </section>
 
     </div>
-    <div class="launcher-tab-panel" id="tab-demo-analyzer" data-tab="tab-demo-analyzer">
-      <section class="launcher-section">
-        <h2>Demo Studio</h2>
-        <p class="hint">Review rounds, grenades and economy in a dedicated replay window.</p>
-        <button type="button" class="primary-btn" id="open-demo-studio">Open Demo Studio</button>
-        <p id="demo-window-status" role="status"></p>
-      </section>
-    </div>
     <div class="launcher-tab-panel" id="tab-player-summary" data-tab="tab-player-summary">
 
     <section class="launcher-section" id="ps-lookup-section">
@@ -652,6 +642,7 @@
         <button data-section="overview" aria-pressed="true">Overview</button>
         <button data-section="matches" aria-pressed="false">Matches</button>
         <button data-section="impact" aria-pressed="false">Impact</button>
+        <button data-section="breakdown" aria-pressed="false">Weapons &amp; rounds</button>
         <button data-section="maps" aria-pressed="false">Maps</button>
         <button data-section="elo" aria-pressed="false">Elo history</button>
         <button data-section="profile" aria-pressed="false">Profile</button>
@@ -659,6 +650,7 @@
       <div data-view="overview"><div id="ps-lifetime"></div><div id="rf-root"></div><div id="ps-ratings"></div></div>
       <div data-view="matches" id="fmh-root" hidden></div>
       <div data-view="impact" id="ps-impact" class="ps-card" hidden></div>
+      <div data-view="breakdown" id="ps-rounds" class="ps-card" hidden></div>
       <div data-view="maps" hidden><div id="ps-maps"></div><div id="mp-root"></div></div>
       <div data-view="elo" id="ef-root" hidden></div>
       <div data-view="profile" id="ps-profile" hidden></div>
@@ -809,9 +801,7 @@
     </div>
     </div>
 
-    <footer class="launcher-footer">
-      Settings are applied live instantly, no restart needed.
-    </footer>
+
   </div>
 
   </div>

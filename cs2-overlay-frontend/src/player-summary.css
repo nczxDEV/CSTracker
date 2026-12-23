@@ -292,3 +292,11 @@
 #matchroom-section .live-state {color:var(--text-secondary);margin:10px 0}
 #matchroom-section .is-live {color:var(--accent-green)}
 #faceit-login-btn:disabled {opacity:.55;cursor:not-allowed}
+:is(#ps-impact,#ps-rounds) h3{margin:22px 0 8px;font-size:15px}
+:is(#ps-impact,#ps-rounds) select{padding:8px 26px 8px 10px;margin:6px 8px 6px 0}
+#ps-rounds .impact-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+#ps-rounds .impact-grid div{display:grid;gap:7px;padding:15px;background:#ffffff06;border:1px solid var(--side-edge);border-radius:10px}
+#ps-rounds b{font-size:23px;color:var(--side-accent)}
+#ps-rounds small{font-size:11px;color:var(--text-secondary)}
+.ps-weapon{display:grid;grid-template-columns:1fr 2fr 70px 115px;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--side-edge);font-variant-numeric:tabular-nums}
+.ps-weapon meter{width:100%}.ps-weapon meter::-webkit-meter-optimum-value{background:var(--side-accent)}

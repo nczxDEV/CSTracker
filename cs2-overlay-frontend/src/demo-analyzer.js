@@ -356,7 +356,9 @@
       ctx.stroke();
     }
     if (image) ctx.drawImage(image, 0, 0);
-    cinema.paint({ctx,image,names:$("demo-names-toggle").checked,areas:$("demo-utility-toggle").checked?round.areas:[],players,bomb,tick:currentTick,selectedPlayer,zoom,playing,speed:Number(ui.speed.value),lowerLevel,scale:mapData?.[summary.mapName]?.scale});
+    const utility=$("demo-utility-toggle").checked;
+    const flashes=StudioFX.flashes(utility?round.flashes:null,currentTick,summary.tickRate);
+    cinema.paint({ctx,image,flashes,grenades:utility?round.grenades:[],names:$("demo-names-toggle").checked,areas:$("demo-utility-toggle").checked?round.areas:[],players,bomb,tick:currentTick,selectedPlayer,zoom,playing,speed:Number(ui.speed.value),lowerLevel,scale:mapData?.[summary.mapName]?.scale});
     if (!mapData?.[summary.mapName] || !$("cine-stage").hidden || !$("cine-matrix").hidden) {ctx.restore();return;}
     DemoRadar.sites(ctx,callouts,mapPoint,onFloor);
     if(ui.workspace.dataset.view==="heat"){ctx.restore();return;}
@@ -372,6 +374,15 @@
       selected:selectedPlayer,project:mapPoint,onFloor,zoom,names:$("demo-names-toggle").checked,
       trails:layerEnabled("trails"),cones:layerEnabled("cones"),objective:bomb});
     DemoRadar.marker(ctx,bomb,mapPoint,onFloor,zoom,currentSeconds());
+    for(const p of players){
+      const left=flashes.get(p.id);
+      if(!left||p.health<=0||!onFloor(p))continue;
+      const at=mapPoint(p.x,p.y);if(!at)continue;
+      ctx.save();ctx.translate(at.x,at.y);ctx.scale(1/zoom,1/zoom);
+      ctx.fillStyle="#fff399";ctx.fillRect(-53,-62,106,23);
+      ctx.fillStyle="#191824";ctx.font="bold 17px Segoe UI";ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.fillText("FLASH "+left.toFixed(1)+"s",0,-51);ctx.restore();
+    }
     ctx.restore();
   }
   function textElement(tag, text, className = "") {
@@ -454,10 +465,7 @@
       const point = mapPoint(area.x, area.y); if (!point) continue;
       const smoke = area.kind === "smoke";
       const radius = (smoke ? 144 : 120) / mapData[summary.mapName].scale;
-      ctx.beginPath(); ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
-      ctx.fillStyle = smoke ? "rgba(178,187,204,.35)" : "rgba(255,133,46,.40)"; ctx.fill();
-      ctx.strokeStyle = smoke ? "#b9c3d4" : "#ffa14e"; ctx.lineWidth = 2; ctx.stroke();
-      ctx.fillStyle = "#f5f2fa"; ctx.font = "12px Segoe UI"; ctx.textAlign = "center"; ctx.fillText(smoke ? "SMOKE" : "FIRE", point.x, point.y + 4);
+      StudioFX.area(ctx,point,radius,smoke,(currentTick-area.startTick)/summary.tickRate);
     }
     for (const track of round.grenades || []) {
       const points = track.points; if (!points.length || currentTick < points[0].tick || currentTick > points[points.length-1].tick + summary.tickRate * .35) continue;
@@ -467,8 +475,7 @@
       const fraction = after.tick > before.tick ? Math.max(0, Math.min(1, (currentTick - before.tick) / (after.tick - before.tick))) : 0;
       const head = {x: before.x + (after.x-before.x)*fraction, y: before.y + (after.y-before.y)*fraction, z: before.z + (after.z-before.z)*fraction};
       if (!onLayer(head)) continue;
-      const colors = {smoke: "#c2cbd9", flashbang: "#fff0a0", he: "#ff7787", molotov: "#ffa14e", incendiary: "#ffa14e", decoy: "#8fe4d0"};
-      const color = colors[track.kind] || "#c49aff";
+      const color=StudioFX.color(track.kind);
       ctx.beginPath();
       let first = true;
       for (let i = Math.max(0, index-96); i <= index; i++) { const p = mapPoint(points[i].x, points[i].y); if (!p) continue; if(first) {ctx.moveTo(p.x,p.y);first=false;} else ctx.lineTo(p.x,p.y); }

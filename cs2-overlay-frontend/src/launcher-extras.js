@@ -130,7 +130,7 @@
   function index() {
     const rows = Array.from($('launcher-menu-pages').querySelectorAll('button'), button => ({
       kind: 'Page', title: button.querySelector('.nav-label').textContent,
-      keywords: button.dataset.tabTarget === 'tab-demo-analyzer' ? 'studio replay demo analyzer' : button.id === 'open-deathmatch' ? 'dm servers' : '',
+      keywords: button.id === 'open-demo-studio' ? 'studio replay demo analyzer' : button.id === 'open-deathmatch' ? 'dm servers' : '',
       button
     }));
     if (!compact.hidden) rows.push({ kind: 'Window', title: compact.title, keywords: 'compact resize', button: compact });

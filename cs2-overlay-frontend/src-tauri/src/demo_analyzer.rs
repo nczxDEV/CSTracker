@@ -10,6 +10,8 @@ use std::sync::{
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+#[path = "faceit_demo.rs"]
+pub mod faceit_demo;
 #[path = "demo_voice.rs"]
 mod voice;
 #[path = "demo_coach.rs"]
@@ -81,6 +83,8 @@ pub struct RoundReplay {
     summary: RoundSummary,
     #[serde(default, skip_serializing_if="Vec::is_empty")]
     voice: Vec<voice::Clip>,
+    #[serde(default)]
+    flashes: Option<Vec<(i32,String,f32)>>,
     frames: Vec<ReplayFrame>,
     events: Vec<ReplayEvent>,
     grenades: Vec<GrenadeTrack>,
@@ -598,6 +602,7 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
                     kills: 0,
                 },
                 voice: Vec::new(),
+                flashes: None,
                 frames: Vec::new(),
                 events: Vec::new(),
                 grenades: Vec::new(),
@@ -641,6 +646,16 @@ fn parse_demo_with_progress(path: &Path, progress: impl Fn(&str)) -> Result<Impo
     let events = parser.events_shared().map_err(|e| format!("Could not read events: {e}"))?;
     read_objectives(&parser, &events, &mut rounds, tick_rate)?;
 
+    if let Ok(blinds) = parser.blinds() {
+        for r in &mut rounds { r.flashes=Some(Vec::new()); }
+        for b in blinds {
+            if let (Some(i),Some(id))=(round_index(&rounds,b.tick),b.victim_steamid) {
+                if id!=0 && b.duration.is_finite() && b.duration>0.0 {
+                    rounds[i].flashes.as_mut().unwrap().push((b.tick,id.to_string(),b.duration));
+                }
+            }
+        }
+    }
     progress("Reading grenade trajectories, smoke and fire…");
     let mut tracks: BTreeMap<(i32, u32), GrenadeTrack> = BTreeMap::new();
     for grenade in parser

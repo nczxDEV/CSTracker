@@ -1,0 +1,4 @@
+- Demo Studio opens directly while your current page stays in place. Removed repeated settings hints.
+- Added flash countdowns, color-coded grenade paths and improved fire and smoke effects. Re-import older demos for flash timers.
+- Player HQ can open matching FACEIT downloads. Without Downloads API access, download from the match room first.
+- Expanded player search statistics and round insights.

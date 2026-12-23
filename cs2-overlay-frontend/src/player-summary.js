@@ -271,12 +271,14 @@
 
   const details = document.getElementById('ps-details');
   function selectSection(name) {
+    if(name==='breakdown')window.PlayerInsights.loadRounds();
     details.querySelectorAll('[data-section]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.section === name)));
     details.querySelectorAll('[data-view]').forEach(view => { view.hidden = view.dataset.view !== name; });
   }
   details.querySelectorAll('[data-section]').forEach(button => button.onclick = () => selectSection(button.dataset.section));
   let generation = 0;
   function renderProfile(profile) {
+    window.PlayerInsights.reset(profile.steamId);
     els.resultRoot.innerHTML = buildHeroHtml(profile);
     document.getElementById('ps-lifetime').innerHTML = '<div class="ps-sample">FACEIT · Career stats</div>' + buildStatsGridHtml(profile);
     document.getElementById('ps-ratings').innerHTML = buildRatingCardsHtml(profile);

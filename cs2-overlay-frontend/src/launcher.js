@@ -1469,7 +1469,7 @@ els.savedPlayersSortDirBtn.addEventListener("click", () => {
 // ---------------------------------------------------------------------------
 function activateTab(targetId) {
   window.LauncherNavigation?.sync(targetId);
-  if (targetId === "tab-demo-analyzer") window.openDemoStudio?.();
+
   els.navTabs.forEach((btn) => {
     const active = btn.getAttribute("data-tab-target") === targetId;
     btn.classList.toggle("active", active);

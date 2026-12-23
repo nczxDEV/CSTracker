@@ -226,7 +226,7 @@
           <span class="hq-kda"><strong>${esc([r.kills,r.deaths,r.assists].map(n=>n??'—').join(' / '))}</strong><small>K / D / A</small></span>
           <span class="hq-score"><strong>${esc(r.score)}</strong><small>CSTracker Rating ${r.rating==null?'—':r.rating.toFixed(2)}</small></span>
         </button>
-        <div class="hq-match-actions">${state.links[r.id]?`<button data-open="${esc(state.links[r.id].demoId)}">Replay</button><button data-unlink="${esc(r.id)}">Unlink</button>`:`<button data-link="${esc(r.id)}">Link demo</button>`}</div>
+        <div class="hq-match-actions">${state.links[r.id]?`<button data-open="${esc(state.links[r.id].demoId)}">Replay</button><button data-unlink="${esc(r.id)}">Unlink</button>`:`<button data-fetch-demo="${esc(r.id)}">Watch demo</button><button data-link="${esc(r.id)}">Link demo</button>`}</div>
       </div>`).join(''):'<p class="hq-empty">No matches in this selection. Connect your account or change the filters.</p>';
     if(filtersOnly)return;
 
@@ -289,6 +289,37 @@
       demos=saved;demoError='';
     } catch(e) {demoError=e.message||String(e);}
     render();
+  }
+
+  let fetchingDemo=false;
+  async function watchDemo(id,button){
+    const row=profile()?.records.find(r=>r.id===id);
+    if(!row||fetchingDemo)return;
+    const matchId=row.externalId,owner=identifier,off=[];
+    fetchingDemo=true;button.disabled=true;
+    function status(text,short){
+      if(owner===identifier)message(text);
+      button.textContent=short;
+    }
+    try{
+      status('Looking for the FACEIT demo...','Checking...');
+      const events=window.__TAURI__?.event;
+      if(events){
+        for(const [name,text,short] of [
+          ['hq-demo-browser','Click Download demo in the FACEIT room. Save it in Downloads with the original name within 2 minutes.','Waiting for file...'],
+          ['hq-demo-parsing','Importing the replay into Demo Studio...','Importing...']
+        ])off.push(await events.listen(name,e=>{if(e.payload===matchId)status(text,short);}));
+      }
+      const result=await invoke('fetch_match_demo',{matchId});
+      if(!result?.libraryId)throw Error('The replay could not be saved.');
+      await refreshDemos();
+      if(owner!==identifier)return;
+      await openDemo(result.libraryId);
+      message('Saved in Demo Studio. Use Link demo to confirm the match.');
+    }finally{
+      fetchingDemo=false;button.disabled=false;button.textContent='Watch demo';
+      for(const remove of off)remove();
+    }
   }
 
   async function openDemo(id,round=null){
@@ -367,6 +398,7 @@
 
     if(b.dataset.detail)await detail(b.dataset.detail);
 
+    if(b.dataset.fetchDemo)await watchDemo(b.dataset.fetchDemo,b);
     if(b.dataset.link)linkPicker(b.dataset.link);
 
     if(b.dataset.unlink){delete state.links[b.dataset.unlink];persist();render();}

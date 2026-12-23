@@ -19,8 +19,7 @@ function StudioScene(canvas,labels,project,redraw){
   }
   const markers=document.createElement('div');
   markers.id='cine-markers';canvas.after(markers);
-  const clouds=[],smoke=new T.MeshBasicMaterial({color:0xb6b8d5,transparent:true,opacity:.48,depthWrite:false});
-  const fire=new T.MeshBasicMaterial({color:0xff6a20,transparent:true,opacity:.7,depthWrite:false});
+  const paintEffects=StudioFX.effects(T,scene,sphere,box);
   const bomb=part(scene,box,gold,0,0,0,5,4,4);
   function actor(id){
     if(actors.has(id))return actors.get(id);
@@ -120,17 +119,7 @@ function StudioScene(canvas,labels,project,redraw){
     const bp=frame.bomb.position;
     bomb.visible=!!bp&&!frame.bomb.carrierId&&onFloor(bp);
     if(bomb.visible){bomb.position.set(...pos(bp));bomb.position.y+=2;}
-    for(const cloud of clouds)cloud.visible=false;
-    let used=0;
-    for(const a of frame.areas){
-      if(a.startTick>tick||a.endTick<tick||!onFloor(a))continue;
-      const cloud=clouds[used++]??part(scene,sphere,smoke,0,0,0,1,1,1);
-      if(used>clouds.length)clouds.push(cloud);
-      const isSmoke=a.kind==='smoke',radius=(isSmoke?140:115)/scale;
-      cloud.material=isSmoke?smoke:fire;cloud.visible=true;
-      cloud.position.set(...pos(a));cloud.position.y+=isSmoke?radius*.46:1;
-      cloud.scale.set(radius,isSmoke?radius*.8:2,radius);
-    }
+    paintEffects(frame,pos,onFloor,scale);
     const views=mode==='pov'?ids:[null];
     markers.hidden=mode==='pov';
     if(!views.length){labels.textContent='No camera samples';renderer.setScissorTest(false);renderer.clear();return;}
@@ -146,9 +135,15 @@ function StudioScene(canvas,labels,project,redraw){
       renderer.setViewport(x,y,w,h);renderer.setScissor(x,y,w,h);
       camera.aspect=w/h;
       let caption;
+      label.style.boxShadow='';
       if(id){
         const valid=p&&p.health>0&&onFloor(p);
         caption=(p?.name||'No sample')+(p?(p.health<=0?' · DEAD':!onFloor(p)?' · Other floor':' · '+p.health+' HP'):'');
+        const left=valid&&frame.flashes.get(id);
+        if(left){
+          caption+='  /  FLASH '+left.toFixed(1)+'s';
+          label.style.boxShadow='inset 0 0 120px rgba(255,249,210,'+Math.min(.8,left)+')';
+        }
         label.classList.toggle('inactive',!valid);label.textContent=caption;
         if(!valid)return;
         const yaw=p.yaw*Math.PI/180,pitch=(p.pitch||0)*Math.PI/180;
@@ -201,7 +196,8 @@ function StudioScene(canvas,labels,project,redraw){
           if(!actor(p.id).group.visible)continue;
           const c4=p.id===frame.bomb.carrierId;
           const priority=c4||p.id===selectedPlayer||p.id===shot?.actorId;
-          mark(pos(p),(c4?'C4  ':'')+(frame.names||priority?p.name:'●'),c4?'#ffda64':p.side==='terrorist'?'#ffbd77':'#86c2ff',priority);
+          const left=frame.flashes.get(p.id);
+          mark(pos(p),(left?'FLASH '+left.toFixed(1)+'s  ':'')+(c4?'C4  ':'')+(frame.names||priority?p.name:'●'),left?'#fff399':c4?'#ffda64':p.side==='terrorist'?'#ffbd77':'#86c2ff',priority||!!left);
         }
         if(bomb.visible)mark(pos(bp),'C4','#ffda64',true);
         while(markers.childElementCount>count)markers.lastChild.remove();

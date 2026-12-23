@@ -677,11 +677,12 @@ dependencies = [
 
 [[package]]
 name = "cs2-overlay-frontend"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "awpy",
  "awpy-proto",
  "base64 0.22.1",
+ "flate2",
  "prost",
  "reqwest",
  "serde",
@@ -695,6 +696,7 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "tempfile",
 ]
 
 [[package]]

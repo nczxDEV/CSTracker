@@ -41,8 +41,8 @@ fn fingerprint(path: &Path) -> Result<String, String> {
         .hash(&mut hash);
     meta.len().hash(&mut hash);
     meta.modified().ok().hash(&mut hash);
-    // Import revision (voice + camera pitch). Older entries stay readable.
-    3u32.hash(&mut hash);
+    // Import revision (voice, camera pitch and flash durations). Older entries stay readable.
+    4u32.hash(&mut hash);
     Ok(format!("{:x}", hash.finish()))
 }
 fn entries(root: &Path) -> Result<Vec<LibraryEntry>, String> {
@@ -264,3 +264,6 @@ mod tests {
         assert!(load(Path::new("."), "../secret").is_err());
     }
 }
+
+#[path = "player_round_stats.rs"]
+pub mod breakdown;

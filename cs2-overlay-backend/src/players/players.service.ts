@@ -164,6 +164,7 @@ export class PlayersService {
       steamBans,
     );
 
+    profile.steamId ??= resolvedSteamId;
     await this.cache.set(cacheKey, profile);
     return profile;
   }
@@ -414,6 +415,13 @@ export class PlayersService {
     return this.historyPage(faceitPlayer.player_id, FACEIT_MATCH_HISTORY_LIST_LIMIT);
   }
 
+  async demoResource(id: string) {
+    if (!/^1-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) throw new NotFoundException();
+    const match = await this.faceitClient.getMatchDetails(id);
+    const files = match?.match_id === id && Array.isArray(match.demo_url) ? match.demo_url : [];
+    return {resource: files.length === 1 && typeof files[0] === 'string' ? files[0] : null};
+  }
+
   async getPlayerHQ(identifier: string) {
     const player = await this.resolveFaceitPlayerOnly(identifier);
     if (!player?.player_id || player.player_id !== identifier) {
@@ -444,6 +452,12 @@ export class PlayersService {
       return { ...item, faceitRating: rating !== null && Number.isFinite(rating) ? rating : null,
         map: typeof values?.['Map'] === 'string' ? values['Map'] : null,
         firstKills: stat('First Kills') ?? stat('Entry Kills'), firstDeaths: stat('First Deaths') ?? stat('Entry Deaths'),
+        damage: stat('Damage') ?? stat('Total Damage'), mvps: stat('MVPs'),
+        doubles: stat('Double Kills'), triples: stat('Triple Kills'),
+        quads: stat('Quadro Kills') ?? stat('Quad Kills'), aces: stat('Penta Kills') ?? stat('Aces'),
+        flashCount: stat('Flash Count'), utilityCount: stat('Utility Count'),
+        entryCount: stat('Entry Count'), entryWins: stat('Entry Wins'),
+        attempts1: stat('1v1Count'), attempts2: stat('1v2Count'),
         trades: stat('Trade Kills'), traded: stat('Traded Deaths'),
         utility: stat('Utility Damage'), flashes: stat('Enemies Flashed'), flashAssists: stat('Flash Assists'),
         oneVsOne: stat('1v1Wins'), oneVsTwo: stat('1v2Wins'), headshots: stat('Headshots'),

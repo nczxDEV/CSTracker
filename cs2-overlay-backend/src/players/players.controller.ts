@@ -19,6 +19,11 @@ export class PlayersController {
    * GET /players/search?query=s1mple
    * Simple search by name / Steam ID / FACEIT nickname.
    */
+  @Get('players/faceit-demo/:matchId')
+  demoResource(@Param('matchId') matchId: string) {
+    return this.playersService.demoResource(matchId);
+  }
+
   @Get('players/search')
   async search(@Query('query') query: string) {
     return this.playersService.getSummary(query);
