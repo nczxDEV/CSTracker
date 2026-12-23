@@ -1,0 +1,3 @@
+- Restored the redesigned first-launch setup and animated sidebar with quick search.
+- Included live FACEIT match detection, automatic DM session improvements and the latest appearance changes.
+- Keeps Player HQ 2.0, player search and Demo Studio 3.0. Existing profiles keep their setup progress.

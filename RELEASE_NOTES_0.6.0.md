@@ -1,0 +1,3 @@
+- Demo Studio 3.0 adds tactical 3D Orbit, up to four synced POVs and automatic Cinematic cameras. Map geometry is approximate.
+- Compare routes with Ghost, explore death heatmaps and jump to fights from the Duel Matrix.
+- Replay recorded Opus voice by player. Re-import older .dem files for voice and vertical aim. Voice is cached locally and muted by default.

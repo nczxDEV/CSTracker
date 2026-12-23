@@ -1,0 +1,3 @@
+- Player HQ 2.0 adds interactive ELO and rating charts, weekly reports, a 30-day calendar, personal records and recent DM sessions.
+- Compare maps and repeat teammates, then open the matches behind each result.
+- Player Summary now accepts Steam and FACEIT profile links and groups match history, impact, map and profile stats into tabs.

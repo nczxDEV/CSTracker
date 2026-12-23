@@ -677,7 +677,7 @@ dependencies = [
 
 [[package]]
 name = "cs2-overlay-frontend"
-version = "0.4.11"
+version = "0.6.1"
 dependencies = [
  "awpy",
  "awpy-proto",

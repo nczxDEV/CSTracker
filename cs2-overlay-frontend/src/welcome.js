@@ -36,7 +36,9 @@
   async function specialAccount(id){
     if(!id || !window.crypto?.subtle)return false;
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id));
-    return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')==='0073a3575e15906b6fb3241b46d6ff073bbfc555a52a47a7bab13268e820bb3d';
+    const digest=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+    if(digest==='4dfb59a2e7fbc6738587da4b2bf34cf5cac1491b2621a79aab32d2b177ef4e1b')return 'bean';
+    return digest==='0073a3575e15906b6fb3241b46d6ff073bbfc555a52a47a7bab13268e820bb3d';
   }
   function show(profile,revealApp=()=>{},offline=false,preview=false,special=false){
     if(!profile){revealApp();return Promise.resolve(false);}
@@ -44,14 +46,15 @@
     const avatar=document.getElementById('welcome-avatar'),name=document.getElementById('welcome-name');
     const variant=normalizeDesign(store.loadSettings().welcomeDesign);
     overlay.dataset.design=variant;
-    overlay.dataset.special=String(special);
+    overlay.dataset.special=String(!!special);
+    overlay.dataset.bonus=special==='bean'?'bean':'';
     name.textContent=profile.name;
     renderRole(document.getElementById('welcome-role'),roleForName(profile.name));
     const level=faceitLevel(profile.level);
     const icon=document.getElementById('welcome-level');
     icon.src=level?`assets/faceit-levels/level${level}.png`:'assets/faceit-levels/unranked.png';
     document.getElementById('welcome-level-label').textContent=level?`FACEIT level ${level}`:'FACEIT level unavailable';
-    document.getElementById('welcome-source').textContent=special?'Your job is very important. Take care!':offline?'Saved profile · offline':'Your Player HQ is ready.';
+    document.getElementById('welcome-source').textContent=special==='bean'?'Bug hunter deployed. Please do not eat the bugs.':special?'Your job is very important. Take care!':offline?'Saved profile · offline':'Your Player HQ is ready.';
     const fallback=profile.name.trim().slice(0,2).toUpperCase()||'?';avatar.textContent=fallback;
     if(profile.avatar&&/^https:\/\//i.test(profile.avatar)){
       const image=document.createElement('img');image.alt=`${profile.name}'s profile photo`;image.src=profile.avatar;image.referrerPolicy='no-referrer';
@@ -96,6 +99,13 @@
       return await show(profile,revealApp,!hasStatus,false,special);
     }catch{revealApp();return false;}
   }
+  window.addEventListener('cstracker-steam-linked',async()=>{
+    const profile=fromStatus(currentStatus);
+    if(!enabled()||!profile?.steamId)return;
+    const bonus=await specialAccount(profile.steamId).catch(()=>false);
+    if(bonus==='bean'&&enabled()&&fromStatus(currentStatus)?.steamId===profile.steamId)
+      show(profile,undefined,false,true,bonus);
+  });
   toggle.checked=enabled();
   toggle.addEventListener('change',()=>{
     try{store.saveSettings({...store.loadSettings(),welcomeAnimation:toggle.checked});feedback.textContent=toggle.checked?'Welcome enabled for the next full launch.':'Welcome disabled. CS Tracker will open directly.';if(!toggle.checked)finish?.();}
